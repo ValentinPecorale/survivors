@@ -282,13 +282,12 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
     const retrace = skyLook.want === 0 && !skyLook.skip && track.lamp === "off" && lightTarget.look <= 0.001
     transition.update(device3d instanceof THREE.Mesh ? device3d : null, delta, pointer, reduced, retrace)
     for (const light of lights) for (const child of light.children) if (child.name.startsWith("SearchlightBeam")) child.visible = light === track.light && on
-    // Hold the skull for 2s after the sky move, then switch to the form through two flicks.
+    // Hold the skull steady for 0.5s after the sky move, then reveal the form.
     const skySettled = skyLook.want === 2 && lightTarget.look >= 0.999 && !skyLook.skip
     track.skyHold = skySettled ? track.skyHold + dt : 0
-    const formVisible = track.skyHold >= (reduced ? 2 : 2.36)
+    const formVisible = track.skyHold >= 0.5
     setContactFormVisible(formVisible)
-    const swapDark = track.skyHold >= 2 && track.skyHold < 2.36 && ((track.skyHold - 2) % 0.18 < 0.07)
-    projection.visible = !!track.light && on && !formVisible && !swapDark
+    projection.visible = !!track.light && on && !formVisible
     if (track.light) {
       // Use the centre ray of the shifted lens, rotated into the final sky pose. The optical axis alone
       // is off-centre when the device framing uses setViewOffset; leave the camera and its target untouched.
