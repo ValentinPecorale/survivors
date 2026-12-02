@@ -1,5 +1,6 @@
 "use client"
 
+import { withProjectDefaults } from "./project-defaults"
 import { useSyncExternalStore } from "react"
 import { cubicBezier } from "./bezier"
 
@@ -11,7 +12,7 @@ export type Bezier = [number, number, number, number]
  * edited in the properties panel (Cards tab). Not React state: the navbar,
  * the engine and the panel live in different trees.
  */
-export const defaultCardSettings = {
+export const defaultCardSettings = withProjectDefaults("cards", {
   /**
    * Scroll camera: scrolling down from the hero first blends the camera from the
    * Camera tab settings to these (linear with scroll), then the first card enters.
@@ -42,7 +43,7 @@ export const defaultCardSettings = {
   closeStaggerMs: 70,
   /** Easing of the close slide. Default is the same quartic ease-in as the open slide. */
   closeEase: [0.16, 1, 0.3, 1] as Bezier,
-}
+})
 export type CardSettings = typeof defaultCardSettings
 
 export const easePresets: [string, Bezier][] = [

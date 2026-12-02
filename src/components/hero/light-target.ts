@@ -12,6 +12,8 @@ export const lightTarget = {
   point: new THREE.Vector3(),
   /** 0..1: how far the camera has moved on from the device to the projection. Time-driven, started by the searchlight once its chrome has landed. */
   look: 0,
+  /** 0..1: the plants-and-trees clock (hero-scene). 0 = forest grown, 1 = gone. The searchlight stands up on it. */
+  forestGone: 0,
   /** The camera's end pose for the sky step (hero-scene): the direction it ends up looking along, and its full orientation. The projection hangs there. */
   skyDir: new THREE.Vector3(0, 0, -1),
   skyQuat: new THREE.Quaternion(),

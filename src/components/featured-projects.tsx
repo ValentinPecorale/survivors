@@ -2,13 +2,134 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useGradientSettings, type GradientSettings } from "./gradient-settings"
 import { MeshGradient } from "./highlight-gradient"
-import { dotTile } from "./dot-grid"
+import { aboutVideoGridWidth, dotTile } from "./dot-grid"
+import { openProject, projectHref } from "./project-link"
 import RevealText from "./reveal-text"
+import { createScrollTextReveal } from "./layer-reveal"
 
-export type FeaturedProject = { title: string; tag: string; description?: string; date?: string; image: string; href: string }
+export type FeaturedProject = {
+  title: string; tag: string; description?: string; date?: string; image: string; href: string; hoverVideo?: string
+  /** Gives the project its own page at /work/<slug>, made of the fields below. */
+  slug?: string; overview?: string; parts?: readonly string[]; closing?: string; website?: string; gallery?: readonly string[]
+}
+
+/** Compact version of the same cards for the end of the About introduction. */
+export function FeaturedProjectsPreview({ projects, title }: { projects: readonly FeaturedProject[]; title: string }) {
+  const surface = useRef<HTMLDivElement>(null)
+  const grid = useRef<HTMLUListElement>(null)
+  const animation = useRef<number | null>(null)
+  const maskedSlots = useRef<HTMLElement[]>([])
+  const [primaryIndex, setPrimaryIndex] = useState(0)
+  const [nextIndex, setNextIndex] = useState(1)
+  const [moving, setMoving] = useState(false)
+  const { dotsEnabled, dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize, gridOpacityVariation, aboutDotColumns, aboutDotRatio, aboutGridSize, aboutGridColor, aboutGridOpacity, nextGridVariation, textRevealDuration, textRevealSteps, textRevealSkew, textRevealSeed } = useGradientSettings()
+  useEffect(() => {
+    const element = surface.current, list = grid.current
+    if (!element || !list) return
+    const draw = () => {
+      const slot = list.firstElementChild as HTMLElement | null
+      const tile = slot?.clientWidth ? dotTile({ dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize, gridOpacityVariation } as GradientSettings, slot.clientWidth) : null
+      if (!tile) return
+      element.style.setProperty("--dots", dotsEnabled ? `url(${tile.url})` : "linear-gradient(transparent, transparent)")
+      element.style.setProperty("--preview-card-dots", `url(${tile.url})`)
+      element.style.setProperty("--dot-w", `${tile.w}px`)
+      element.style.setProperty("--dot-h", `${tile.h}px`)
+      element.style.setProperty("--image-dot-pattern-w", `${tile.w * tile.repeat}px`)
+      element.style.setProperty("--image-dot-pattern-h", `${tile.h * tile.repeat}px`)
+      const buttonTile = dotTile({ dotsColor: "#ffffff", dotsOpacity: 1, dotsColumns: aboutDotColumns, dotsRatio: aboutDotRatio, dotsSize: aboutGridSize, gridOpacityVariation: nextGridVariation } as GradientSettings, aboutVideoGridWidth())
+      if (buttonTile) {
+        element.style.setProperty("--next-dots", `url(${buttonTile.url})`)
+        element.style.setProperty("--next-dot-pattern-w", `${buttonTile.w * buttonTile.repeat}px`)
+        element.style.setProperty("--next-dot-pattern-h", `${buttonTile.h * buttonTile.repeat}px`)
+        element.style.setProperty("--next-grid-height", `${buttonTile.h * 3}px`)
+      }
+      element.style.setProperty("--next-dot-color", aboutGridColor)
+      element.style.setProperty("--next-dot-opacity", String(aboutGridOpacity))
+      element.style.setProperty("--next-dot-hover-color", "#ffffff")
+    }
+    draw()
+    const observer = new ResizeObserver(draw)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [dotsEnabled, dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize, gridOpacityVariation, aboutDotColumns, aboutDotRatio, aboutGridSize, aboutGridColor, aboutGridOpacity, nextGridVariation])
+  useEffect(() => () => {
+    if (animation.current !== null) cancelAnimationFrame(animation.current)
+    for (const element of maskedSlots.current) { element.style.removeProperty("mask-image"); element.style.removeProperty("mask-size") }
+  }, [])
+  const changeProject = (destination: number, upcoming: number) => {
+    if (moving || projects.length < 2) return
+    const advance = () => {
+      setPrimaryIndex(destination)
+      setNextIndex(upcoming)
+      setMoving(false)
+    }
+    const target = grid.current?.querySelector<HTMLElement>(".featured-slot:first-child")
+    const preview = grid.current?.querySelector<HTMLElement>(".featured-preview-next-card")
+    if (!target || !preview || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { advance(); return }
+    const makeMask = (element: HTMLElement) => {
+      const width = Math.ceil(element.clientWidth), height = Math.ceil(element.clientHeight)
+      const canvas = document.createElement("canvas")
+      canvas.width = width; canvas.height = height
+      const context = canvas.getContext("2d")
+      return width && height && context ? { element, width, height, canvas, context } : null
+    }
+    const left = makeMask(target), right = makeMask(preview)
+    if (!left || !right) { advance(); return }
+    maskedSlots.current = [target, preview]
+    setMoving(true)
+    const start = performance.now(), duration = Math.max(100, textRevealDuration * 1000), steps = Math.max(1, Math.round(textRevealSteps)), cell = 16
+    let leftSwapped = false, rightSwapped = false, lastStep = -1
+    const paintMask = (mask: NonNullable<typeof left>, fraction: number) => {
+      const { element, width, height, canvas, context } = mask
+      context.clearRect(0, 0, width, height)
+      context.fillStyle = "#fff"
+      for (let y = 0; y < height; y += cell) for (let x = 0; x < width; x += cell) {
+        const value = Math.sin((x / cell + textRevealSeed * 37) * 127.1 + (y / cell) * 311.7 + 19) * 43758.5453
+        if (Math.pow(value - Math.floor(value), textRevealSkew) < fraction) context.fillRect(x, y, cell, cell)
+      }
+      element.style.maskImage = `url(${canvas.toDataURL()})`
+      element.style.maskSize = "100% 100%"
+    }
+    const draw = (now: number) => {
+      const progress = Math.min(3, (now - start) / duration)
+      const phase = Math.min(2, Math.floor(progress))
+      if (progress >= 1 && !leftSwapped) { leftSwapped = true; setPrimaryIndex(destination) }
+      if (progress >= 2 && !rightSwapped) { rightSwapped = true; setNextIndex(upcoming) }
+      const stage = progress >= 3 ? steps : Math.min(steps, Math.floor((progress - phase) * steps))
+      const key = stage + phase * (steps + 1)
+      if (key !== lastStep) {
+        lastStep = key
+        const fraction = stage / steps
+        if (phase === 0) paintMask(left, 1 - fraction)
+        else if (phase === 1) { paintMask(left, fraction); paintMask(right, 1 - fraction) }
+        else { paintMask(left, 1); paintMask(right, fraction) }
+      }
+      if (progress < 3) animation.current = requestAnimationFrame(draw)
+      else {
+        for (const element of [target, preview]) { element.style.removeProperty("mask-image"); element.style.removeProperty("mask-size") }
+        maskedSlots.current = []; animation.current = null; setMoving(false)
+      }
+    }
+    animation.current = requestAnimationFrame(draw)
+  }
+  const nextProject = () => changeProject(nextIndex, (nextIndex + 1) % projects.length)
+  const previousProject = () => changeProject((primaryIndex - 1 + projects.length) % projects.length, primaryIndex)
+  if (!projects.length) return null
+  return <div ref={surface} className="featured-preview" aria-label={title}>
+    {projects.length > 1 && <button className="featured-preview-next featured-preview-previous" type="button" disabled={moving} onClick={previousProject}><span className="featured-preview-next-label"><svg className="featured-preview-next-chevron" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" /></svg>Previous work</span><span className="featured-preview-next-grid" aria-hidden="true" /></button>}
+    <ul ref={grid} className="featured-cards">
+      <li className="featured-slot"><Card key={`${projects[primaryIndex].title}-${primaryIndex}`} project={projects[primaryIndex]} number={primaryIndex + 1} retainGradient /></li>
+      {projects.length > 1 && <li className="featured-slot featured-preview-next-slot">
+        <div className="featured-preview-next-card"><Card key={`${projects[nextIndex].title}-${nextIndex}`} project={projects[nextIndex]} number={nextIndex + 1} asciiPreview onActivate={nextProject} disabled={moving} /></div>
+        <button className="featured-preview-next" type="button" disabled={moving} onClick={nextProject}><span className="featured-preview-next-grid" aria-hidden="true" /><span className="featured-preview-next-label">Next work<svg className="featured-preview-next-chevron" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" /></svg></span></button>
+      </li>}
+      <li className="featured-preview-heading"><h2 className="featured-preview-title">{title}</h2></li>
+    </ul>
+  </div>
+}
 
 /** Scroll spent on each incoming card, in screens (svh). Linear, like the "Who we are" frame: no easing. */
 const SCROLL_PER_CARD = 70
@@ -83,7 +204,7 @@ export function FeaturedProjects({ projects, title, intro }: { projects: readonl
   }, [projects.length, slots])
 
   // Dot grid tile: rebuilt when a panel value, the card width or the display scaling changes.
-  const { dotsEnabled, dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize } = g
+  const { dotsEnabled, dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize, gridOpacityVariation } = g
   useEffect(() => {
     const el = surface.current, ul = list.current
     if (!el || !ul) return
@@ -94,17 +215,19 @@ export function FeaturedProjects({ projects, title, intro }: { projects: readonl
       query.addEventListener("change", build)
       const slot = ul.firstElementChild as HTMLElement | null
       const width = (slot && slot.clientWidth) || ul.clientWidth // phones: one column, the slots have no box of their own
-      const tile = width ? dotTile({ dotsEnabled, dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize } as GradientSettings, width) : null
+      const tile = width ? dotTile({ dotsEnabled, dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize, gridOpacityVariation } as GradientSettings, width) : null
       if (tile) {
         el.style.setProperty("--dots", dotsEnabled ? `url(${tile.url})` : "linear-gradient(transparent, transparent)")
         el.style.setProperty("--dot-w", `${tile.w}px`)
         el.style.setProperty("--dot-h", `${tile.h}px`)
+        el.style.setProperty("--image-dot-pattern-w", `${tile.w * tile.repeat}px`)
+        el.style.setProperty("--image-dot-pattern-h", `${tile.h * tile.repeat}px`)
       }
     }
     build()
     const resize = new ResizeObserver(build); resize.observe(ul)
     return () => { resize.disconnect(); query?.removeEventListener("change", build) }
-  }, [projects.length, slots, dotsEnabled, dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize])
+  }, [projects.length, slots, dotsEnabled, dotsColor, dotsOpacity, dotsColumns, dotsRatio, dotsSize, gridOpacityVariation])
 
   if (!projects.length) return null
   return (
@@ -134,49 +257,85 @@ export function FeaturedProjects({ projects, title, intro }: { projects: readonl
   )
 }
 
-function Card({ project, number }: { project: FeaturedProject; number: number }) {
+export function Card({ project, number, asciiPreview = false, retainGradient = false, playsVideo = false, onActivate, disabled = false }: { project: FeaturedProject; number: number; asciiPreview?: boolean; retainGradient?: boolean; /** Plays the hover video without the About preview's other behaviour. */ playsVideo?: boolean; onActivate?: () => void; disabled?: boolean }) {
   // Each hover (or keyboard focus) replays the label's reveal with the ASCII phase.
   const [replay, setReplay] = useState(0)
   // The number sits on the interactive gradient by default; while the card is hovered or focused its background is plain white (the gradient is hidden and stops drawing).
   const [active, setActive] = useState(false)
+  const [videoReady, setVideoReady] = useState(false)
   const idle = useRef(false)
-  useEffect(() => { idle.current = active }, [active])
+  useEffect(() => { idle.current = active && !retainGradient }, [active, retainGradient])
   const g = useGradientSettings()
   const card = useRef<HTMLElement | null>(null)
   const numBox = useRef<HTMLSpanElement>(null)
+  const fit = asciiPreview ? g.previewImageFit === "auto" ? "cover" : g.previewImageFit : g.projectImageFit
+  const imageStyle = {
+    objectFit: fit,
+    objectPosition: `${asciiPreview ? g.previewImageX : g.projectImageX}% ${asciiPreview ? g.previewImageY : g.projectImageY}%`,
+    filter: `grayscale(${asciiPreview ? g.previewImageGrayscale : g.projectImageGrayscale}) brightness(${asciiPreview ? g.previewImageBrightness : g.projectImageBrightness}) contrast(${asciiPreview ? g.previewImageContrast : g.projectImageContrast})`,
+    transform: `scale(${asciiPreview ? g.previewImageZoom : g.projectImageZoom})`,
+  }
+  const metadata = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const element = metadata.current
+    if (!retainGradient || !element) return
+    const reveal = createScrollTextReveal(element, "featured-meta-hover-hidden")
+    const look = { unit: g.textRevealUnit, order: g.textRevealOrder, duration: g.textRevealDuration, steps: g.textRevealSteps, skew: g.textRevealSkew, seed: g.textRevealSeed }
+    if (window.matchMedia("(hover: none)").matches) {
+      reveal.update(1, look, "in")
+      return () => reveal.destroy()
+    }
+    reveal.update(0, look, "in")
+    let frame = 0
+    if (active) {
+      const start = performance.now(), duration = Math.max(0.01, look.duration) * 1000
+      const draw = (now: number) => {
+        const progress = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : Math.min(1, (now - start) / duration)
+        reveal.update(progress, look, "in")
+        if (progress < 1) frame = requestAnimationFrame(draw)
+      }
+      frame = requestAnimationFrame(draw)
+    }
+    return () => { cancelAnimationFrame(frame); reveal.destroy() }
+  }, [retainGradient, active, g.textRevealUnit, g.textRevealOrder, g.textRevealDuration, g.textRevealSteps, g.textRevealSkew, g.textRevealSeed])
   const enter = () => { setReplay(n => n + 1); setActive(true) }
-  const hover = { onPointerEnter: enter, onFocus: enter, onPointerLeave: () => setActive(false), onBlur: () => setActive(false) }
+  const leave = () => { setActive(false); setVideoReady(false) }
+  const hover = { onPointerEnter: enter, onFocus: enter, onPointerLeave: leave, onBlur: leave }
   const body = (
     <>
       <span className="featured-card-title">
-        <span ref={numBox} className="featured-card-num" data-active={active ? "" : undefined}>
+        <span ref={numBox} className="featured-card-num" data-active={active && !retainGradient ? "" : undefined}>
           <span className="featured-num-gradient" aria-hidden="true"><MeshGradient settings={g} surface={card} box={numBox} idle={idle} /></span>
           <RevealText as="span" text={`${number}.`} trigger="inView" />
         </span>
-        <span className="featured-card-name"><RevealText as="span" text={project.title} trigger="inView" /></span>
+        {!asciiPreview && <span className="featured-card-name"><RevealText as="span" text={project.title} trigger="inView" /></span>}
       </span>
-      <span className="featured-card-image">
+      <span className="featured-card-image" data-preview={asciiPreview || undefined}>
         {project.image
-          ? <Image className="featured-card-photo" src={project.image} alt={`${project.title}, ${project.tag}`} fill sizes="(max-width: 700px) 100vw, 50vw" quality={90} draggable={false} />
+          ? <Image className="featured-card-photo" src={project.image} alt={`${project.title}, ${project.tag}`} fill sizes="(max-width: 700px) 100vw, 50vw" quality={90} draggable={false} style={imageStyle} />
           : <span className="featured-card-placeholder" />}
+        {(retainGradient || playsVideo) && active && project.hoverVideo && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && <video className="featured-card-video" data-ready={videoReady || undefined} src={project.hoverVideo} autoPlay muted loop playsInline preload="auto" aria-hidden="true" onCanPlay={() => setVideoReady(true)} />}
       </span>
-      <span className="featured-meta-reveal"><span className="featured-meta-clip">
+      <span ref={metadata} className="featured-meta-reveal"><span className="featured-meta-clip">
       <span className="featured-card-meta">
-        <MetadataRule replay={replay} seed={1} />
-        <span className="featured-card-description"><RevealText as="span" text={project.description ?? ""} trigger="inView" replayKey={replay} {...HOVER_REVEAL} /></span>
-        <MetadataRule replay={replay} seed={2} />
-        <span className="featured-card-details">
-          <span><RevealText as="span" text={project.tag} trigger="inView" replayKey={replay} {...HOVER_REVEAL} /></span>
-          <MetadataRule replay={replay} seed={3} />
-          <span><RevealText as="span" text={project.date ?? ""} trigger="inView" replayKey={replay} {...HOVER_REVEAL} /></span>
+        <span className="featured-description-group">
+          <MetadataRule replay={replay} seed={1} />
+          <span className="featured-card-description"><RevealText as="span" text={project.description ?? ""} trigger="inView" {...(retainGradient ? {} : { replayKey: replay, ...HOVER_REVEAL })} /></span>
+          <MetadataRule replay={replay} seed={2} />
         </span>
-        <MetadataRule replay={replay} seed={4} />
+        <span className="featured-card-details">
+          <span className="featured-meta-field"><span><RevealText as="span" text={project.tag} trigger="inView" {...(retainGradient ? {} : { replayKey: replay, ...HOVER_REVEAL })} /></span><MetadataRule replay={replay} seed={3} /></span>
+          <span className="featured-meta-field"><span><RevealText as="span" text={project.date ?? ""} trigger="inView" {...(retainGradient ? {} : { replayKey: replay, ...HOVER_REVEAL })} /></span><MetadataRule replay={replay} seed={4} /></span>
+        </span>
       </span>
       </span></span>
     </>
   )
-  const href = project.href.trim()
+  if (onActivate) return <button type="button" ref={node => { card.current = node }} className="featured-card" aria-label={`Show ${project.title}`} disabled={disabled} onClick={onActivate} {...hover}>{body}</button>
+  const href = projectHref(project)
+  const slug = project.slug
   if (!href) return <span ref={node => { card.current = node }} className="featured-card" tabIndex={0} {...hover}>{body}</span>
+  if (slug) return <Link ref={node => { card.current = node }} className="featured-card" data-return={slug} href={href} scroll={false} onNavigate={event => { event.preventDefault(); openProject(slug) }} {...hover}>{body}</Link>
   if (href.startsWith("/")) return <Link ref={node => { card.current = node }} className="featured-card" href={href} {...hover}>{body}</Link>
   return <a ref={node => { card.current = node }} className="featured-card" href={href} target="_blank" rel="noopener noreferrer" {...hover}>{body}</a>
 }
@@ -190,7 +349,7 @@ function Card({ project, number }: { project: FeaturedProject; number: number })
 function DotCanvas({ replay, mode, seed = 0 }: { replay: number; mode: "strip" | "rule"; seed?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const last = useRef({ sig: "", replay: 0 })
-  const { stripSize, stripOpacity, stripColor, stripDuration, stripSteps, stripSkew, stripSeed } = useGradientSettings()
+  const { aboutDotColumns, aboutDotRatio, aboutGridSize, aboutGridOpacity, aboutGridColor, stripDuration, stripSteps, stripSkew, stripSeed, gridOpacityVariation } = useGradientSettings()
   useEffect(() => {
     const canvas = ref.current, parent = canvas?.parentElement
     const ctx = canvas?.getContext("2d")
@@ -199,10 +358,10 @@ function DotCanvas({ replay, mode, seed = 0 }: { replay: number; mode: "strip" |
     const touch = window.matchMedia("(hover: none)")
     const total = stripDuration
     // A change in the panel (not a hover) previews the reveal on the strips: the dots show and replay for a moment, so the sliders can be judged without hovering a card.
-    const sig = [stripSize, stripOpacity, stripColor, stripDuration, stripSteps, stripSkew, stripSeed].join()
+    const sig = [aboutDotColumns, aboutDotRatio, aboutGridSize, aboutGridOpacity, aboutGridColor, stripDuration, stripSteps, stripSkew, stripSeed].join()
     const preview = mode === "strip" && last.current.sig !== "" && last.current.sig !== sig && last.current.replay === replay
     last.current = { sig, replay }
-    const settled = mode === "rule" && touch.matches // separators on a touch screen are always on screen: finished dots, no hover to wait for
+    const settled = mode === "rule" && (touch.matches || !!canvas.closest(".featured-preview")) // Preview details and touch layouts show their separators at rest.
     const start = replay > 0 || preview ? performance.now() : -1
     let hide = 0
     if (preview) { canvas.dataset.preview = ""; hide = window.setTimeout(() => { delete canvas.dataset.preview }, total + 700) }
@@ -218,9 +377,9 @@ function DotCanvas({ replay, mode, seed = 0 }: { replay: number; mode: "strip" |
       const elapsed = reduce.matches || settled ? total : now - start
       // Square cells: the strip is 5 rows tall, a separator is one cell wide.
       // The same vertical pitch as the footer grid: half a layout row (--dot-h / 2), so every grid on the site has the same dots.
-      const pitch = mode === "rule" ? (parseFloat(getComputedStyle(parent).getPropertyValue("--dot-h")) || w * 2) / 2 : h / 5
-      const rows = mode === "strip" ? 5 : Math.max(1, Math.floor(h / pitch))
-      const cols = mode === "strip" ? Math.max(1, Math.floor(w / (h / 5))) : 1
+      const columnPitch = Math.max(2, aboutVideoGridWidth() / aboutDotColumns), pitch = columnPitch * aboutDotRatio
+      const rows = Math.max(1, Math.ceil(h / pitch))
+      const cols = mode === "strip" ? Math.max(1, Math.ceil(w / columnPitch)) : 1
       const count = rows * cols
       // Stable shuffled rank of every dot.
       const order = Array.from({ length: count }, (_, i) => i)
@@ -230,16 +389,19 @@ function DotCanvas({ replay, mode, seed = 0 }: { replay: number; mode: "strip" |
         const j = state % (i + 1)
         ;[order[i], order[j]] = [order[j], order[i]]
       }
-      const side = stripSize * dpr // not rounded: the slider scales smoothly (a fractional size just covers its last pixel partly, the same way for every dot)
-      ctx.fillStyle = stripColor
-      ctx.globalAlpha = stripOpacity
+      const side = aboutGridSize * dpr
+      ctx.fillStyle = aboutGridColor
+      ctx.globalAlpha = aboutGridOpacity
       for (let rank = 0; rank < count; rank++) {
         const fraction = Math.pow(rank / count, stripSkew)
         const delay = stripSteps > 1 ? Math.floor(fraction * (stripSteps - 1)) / (stripSteps - 1) * stripDuration : 0
         if (elapsed < delay) continue
         const index = order[rank]
         const row = Math.floor(index / cols), col = index % cols
-        ctx.fillRect(Math.round((col + 0.5) * (w / cols) * dpr - side / 2), Math.round((row + 0.5) * pitch * dpr - side / 2), side, side) // origin on a whole device pixel: every dot looks identical
+        const value = Math.sin(col * 91.7 + row * 247.3 + 19) * 43758.5453
+        // Detail separators must stay complete: randomness is only for the decorative hover field.
+        ctx.globalAlpha = mode === "rule" ? aboutGridOpacity : aboutGridOpacity * (1 - gridOpacityVariation * (value - Math.floor(value)))
+        ctx.fillRect(Math.round((mode === "rule" ? w / 2 : (col + 0.5) * columnPitch) * dpr - side / 2), Math.round((row + 0.5) * pitch * dpr - side / 2), side, side)
       }
       if (elapsed < total) raf = requestAnimationFrame(draw)
     }
@@ -247,7 +409,7 @@ function DotCanvas({ replay, mode, seed = 0 }: { replay: number; mode: "strip" |
     const ro = new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(draw) })
     ro.observe(parent)
     return () => { cancelAnimationFrame(raf); clearTimeout(hide); ro.disconnect() }
-  }, [replay, mode, seed, stripSize, stripOpacity, stripColor, stripDuration, stripSteps, stripSkew, stripSeed])
+  }, [replay, mode, seed, aboutDotColumns, aboutDotRatio, aboutGridSize, aboutGridOpacity, aboutGridColor, stripDuration, stripSteps, stripSkew, stripSeed, gridOpacityVariation])
   return <canvas ref={ref} className={mode === "strip" ? "featured-title-dots" : "featured-rule-dots"} aria-hidden="true" />
 }
 

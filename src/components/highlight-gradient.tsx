@@ -241,7 +241,7 @@ const parseWords = (text: string) => text.split("\n").map(w => w.trim()).filter(
  * text only (CSS has no inner shadow for text): it inverts the glyph alpha, offsets and blurs it, and keeps
  * only what falls inside the letters.
  */
-export function HighlightFrame({ id, words: contentWords, label, text, heading, intro }: { id: string; words: readonly string[]; label?: string; text?: string; heading?: string; intro?: string }) {
+export function HighlightFrame({ id, words: contentWords, label, text }: { id: string; words: readonly string[]; label?: string; text?: string }) {
   const g = useGradientSettings()
   const uid = useId().replace(/:/g, "")
   // The panel can override the words (one per line); empty means the About content.
@@ -251,9 +251,6 @@ export function HighlightFrame({ id, words: contentWords, label, text, heading, 
   const track = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLElement>(null)
   const box = useRef<HTMLSpanElement>(null)
-  const introEl = useRef<HTMLDivElement>(null)
-  // Height of the intro text block; the spacer above the pinned frame is a screen minus this, so the intro sits at the bottom of the first screen.
-  const [introH, setIntroH] = useState(220)
   const idle = useRef(false)
   const live = useRef({ total: timeline.total, sensitivity: g.typeSensitivity, reversible: g.typeReversible })
   const peak = useRef(0) // furthest step reached, for "not reversible"
@@ -280,22 +277,11 @@ export function HighlightFrame({ id, words: contentWords, label, text, heading, 
     return () => { scroller.removeEventListener("scroll", run); window.removeEventListener("resize", run); apply.current = () => {} }
   }, [])
 
-  useEffect(() => {
-    const el = introEl.current
-    if (!el) return
-    const measure = () => setIntroH(Math.round(el.getBoundingClientRect().height))
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [heading, intro])
-
   const state = timeline.stateAt(step)
   useEffect(() => { idle.current = state.text.length === 0 }, [state.text])
 
   return (
     <>
-    {heading && <div className="section-feature-spacer" aria-hidden="true" style={{ "--intro-h": `${introH}px`, background: g.typeBg } as CSSProperties} />}
     <div ref={track} className="section-feature-track" style={{ height: `calc(100svh + ${timeline.total * g.typeSensitivity}px)` }}>
       <section ref={frame} className="section-feature" aria-label={`${id} highlight`} style={{ background: g.typeBg, "--type-size": `${g.typeSize}px` } as CSSProperties}>
         <svg className="section-feature-defs" width="0" height="0" aria-hidden="true" focusable="false">
@@ -310,7 +296,6 @@ export function HighlightFrame({ id, words: contentWords, label, text, heading, 
           </filter>
         </svg>
         <p className="visually-hidden">{words.join(", ")}</p>
-        {heading && <div ref={introEl} className="section-feature-intro"><h1>{heading}</h1>{intro && <p>{intro}</p>}</div>}
         {label && <RevealText className="section-feature-label" text={label} trigger="inView" />}
         <div className="section-feature-main">
         <div className="section-feature-word" aria-hidden="true">

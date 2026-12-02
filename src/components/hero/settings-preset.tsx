@@ -43,6 +43,16 @@ function readDefaultSettings(): SavedSettings | null {
       model.searchlightDensity = defaultModel.searchlightDensity
       model.beamPresetVersion = defaultModel.beamPresetVersion
     }
+    // Apply the approved lever settings once to older saved presets: everything to a preset from before them, and only the
+    // light's new timing to one that already had them, so its saved lever sound is left alone.
+    if (saved.model.leverPresetVersion !== defaultModel.leverPresetVersion) {
+      if (saved.model.leverPresetVersion === undefined) {
+        const { leverSound, leverVolume, leverSoundDelay, leverSoundSpeed } = defaultModel
+        Object.assign(model, { leverSound, leverVolume, leverSoundDelay, leverSoundSpeed })
+      }
+      const { leverPresetVersion, leverLightDelay, leverLightOff } = defaultModel
+      Object.assign(model, { leverPresetVersion, leverLightDelay, leverLightOff })
+    }
     if (saved.model.audioPresetVersion !== 1) { model.ambientSound = true; model.audioPresetVersion = 1 }
     // Older presets had a single fixed column count; preserve that look.
     if (saved.model.textAsciiEndColumns === undefined) model.textAsciiEndColumns = model.textAsciiColumns

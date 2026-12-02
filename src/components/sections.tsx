@@ -1,45 +1,55 @@
-import { HighlightFrame } from "./highlight-gradient"
-import { AboutWho } from "./about-who"
-import { LogoMarquee } from "./logo-marquee"
-import { FeaturedProjects } from "./featured-projects"
+import { PageIntro } from "./page-intro"
+import { AboutTraits } from "./about-traits"
+import { ServicesGrid } from "./services-grid"
+import { ServiceDetail } from "./service-detail"
+import { ProjectPage } from "./project-page"
+import { FeaturedProjectsPreview } from "./featured-projects"
+import { WorkShowcase } from "./work-showcase"
 import { SiteFooter } from "./site-footer"
 import { SHORTCUT_KEYS } from "./shortcuts"
 import about from "@/content/sections/about.json"
 
-/**
- * The cards the engine stacks, in scroll order. There is one: Services, About and Work are places inside the About card, and the footer is its end,
- * so scrolling stops there. Learnings is parked: to bring it back, add { id: "learnings", title: "Learnings" } here, render <LearningsPage {...learnings} />
- * for it in SectionContent, restore the route file src/app/(site)/learnings/page.tsx and its footer link.
- */
-export const sections = [
+/** Each destination has its own card and route. */
+export const sections: readonly { id: SectionId; title: string }[] = [
   { id: "about", title: "The studio" },
-] as const
+  { id: "services", title: "Services" },
+  { id: "work", title: "Work" },
+  // One page per service, at /services/<slug>.
+  ...about.services.map(service => ({ id: `services/${service.slug}` as const, title: service.title })),
+  // And one per project that has a slug, at /work/<slug>.
+  ...about.projects.flatMap(project => ("slug" in project && project.slug ? [{ id: `work/${project.slug}` as const, title: project.title }] : [])),
+]
 
-export type SectionId = (typeof sections)[number]["id"]
+export type SectionId = "about" | "services" | "work" | `services/${string}` | `work/${string}`
 export const sectionFromPath = (path: string) => sections.find(s => `/${s.id}` === path)?.id
 
-/** Navbar buttons. `anchor` is a `data-anchor` inside the card: the button opens the card (if needed) and scrolls there, all on one page. */
+/** Navbar buttons open their own section, rather than anchors in a shared card. */
 export const navItems = [
-  { id: "about", label: "About", key: SHORTCUT_KEYS[1], card: "about", anchor: "about" },
-  { id: "services", label: "Services", key: SHORTCUT_KEYS[2], card: "about", anchor: "services" },
-  { id: "work", label: "Work", key: SHORTCUT_KEYS[3], card: "about", anchor: "work" },
+  { id: "about", label: "About", key: SHORTCUT_KEYS[1], card: "about", anchor: undefined },
+  { id: "services", label: "Services", key: SHORTCUT_KEYS[2], card: "services", anchor: undefined },
+  { id: "work", label: "Work", key: SHORTCUT_KEYS[3], card: "work", anchor: undefined },
 ] as const satisfies readonly { id: string; label: string; key: string; card: SectionId; anchor?: string }[]
 
-/** A zero-height marker: the navbar scrolls the card so the marker sits at its top edge. */
-const Anchor = ({ name }: { name: string }) => <div data-anchor={name} aria-hidden="true" style={{ height: 0 }} />
+/** The Work page's filters, in the design's order. Each matches the projects whose services contain its service's tag. */
+const WORK_FILTERS = ([["branding", "branding"], ["ai-photo-studio", "ai photo studio"], ["websites-automations", "websites"], ["interior-design", "interior design"]] as const)
+  .flatMap(([slug, label]) => { const service = about.services.find(item => item.slug === slug); return service ? [{ label, tag: service.projectTag }] : [] })
 
 /** Shared by the route pages and the cards retained during an outgoing slide. */
 export function SectionContent({ id }: { id: SectionId }) {
-  // One tall card: frames stack vertically and the card scrolls through them (see navbar.tsx).
+  const service = about.services.find(item => id === `services/${item.slug}`)
+  const project = about.projects.find(item => "slug" in item && item.slug && id === `work/${item.slug}`)
   return <>
-    <Anchor name="services" />
-    {about.words.length > 0 && <HighlightFrame id={id} words={about.words} label={about.whatLabel} text={about.whatText} heading={about.heading} intro={about.text} />}
-    {<LogoMarquee logos={about.logos} label={about.logosLabel} />}
-    <Anchor name="about" />
-    <AboutWho label={about.whoLabel} text={about.whoText} tag={about.whoTag} />
-    <Anchor name="work" />
-    <FeaturedProjects projects={about.projects} title={about.projectsTitle} intro={about.projectsText} />
-    {/* Hidden for now: the skull "clients" frame (<SkullFrame id={id} clients={about.clients} />) and the footer (<SectionFooter />). Components and content are untouched. */}
+    {project && <ProjectPage project={project} />}
+    {service && <ServiceDetail service={service} projects={about.projects} />}
+    {/* Every page opens on the same screen: its H1 on the interactive gradient (page-intro.tsx). */}
+    {id === "about" && <PageIntro label="About introduction" text={about.whoText} />}
+    {id === "work" && <PageIntro label="Work introduction" text={about.workText} />}
+    {id === "services" && <>
+      <PageIntro label="Services introduction" text={about.text} />
+      <ServicesGrid services={about.services} />
+    </>}
+    {id === "about" && <><AboutTraits traits={about.traits} finalVideo={about.finalVideo} /><section className="about-featured" aria-label={about.projectsTitle}><FeaturedProjectsPreview projects={about.projects} title={about.projectsTitle} /></section></>}
+    {id === "work" && <WorkShowcase projects={about.projects} title={about.projectsTitle} filters={WORK_FILTERS} />}
     <SiteFooter />
   </>
 }

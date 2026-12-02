@@ -1,5 +1,7 @@
 "use client"
 
+import { withProjectDefaults } from "./project-defaults"
+import { REVEAL_CHARSETS, defaultRevealSettings } from "./ascii-reveal/settings"
 import { useSyncExternalStore } from "react"
 
 /**
@@ -13,7 +15,10 @@ import { useSyncExternalStore } from "react"
  * The three chrome icons in the footer (footer-models.tsx), edited in the properties panel (Footer tab).
  * "fm" = footer models. Yaw and pitch are degrees; scale is % of the icon's box (Figma: 14.7×16.7 each).
  */
-export const defaultFooterModels = {
+/** Hears every change, for code that is not a React component (the service pages' 3D). */
+export const subscribeGradientSettings = (listener: () => void) => subscribe(listener)
+
+export const defaultFooterModels = withProjectDefaults("gradient", {
   fmFollow: true,       // turn towards the cursor
   fmYaw: 55,            // ° the most a model turns sideways
   fmPitch: 30,          // ° the most it tilts up / down
@@ -27,13 +32,13 @@ export const defaultFooterModels = {
   fmJawsScale: 100, fmJawsYaw: 0, fmJawsPitch: 0,
   fmEagleScale: 100, fmEagleYaw: 0, fmEaglePitch: 0,
   fmTigerScale: 100, fmTigerYaw: 0, fmTigerPitch: 0,
-}
+})
 
 /**
  * The footer itself (site-footer.tsx), edited in the properties panel (Footer tab). "ft" = footer. Sizes are px unless the label says otherwise.
  * Rows are counted in DOTS of the grid, so changing them keeps every text on a dot row.
  */
-export const defaultFooterLayout = {
+export const defaultFooterLayout = withProjectDefaults("gradient", {
   ftDots: true, ftDotsColor: "#8e8e8e", ftDotsOpacity: 0.45, ftDotsSize: 1.3,
   ftKnock: 8,           // px of clear space between a text (or icon) and the dots
   ftRows: 3,            // dot rows per button / text row (page links, socials, place, copyright)
@@ -51,11 +56,48 @@ export const defaultFooterLayout = {
   ftCtaColor: "#ffffff", // the call to action ("Send a flare"): white
   ftLinkColor: "#8e8e8e", ftHoverColor: "#ffffff", // the page links in the bottom left: grey; the socials turn white on hover
   ftStateBg: "#ffffff", ftStateText: "#0a0a0a",    // the navbar states on the buttons at the left (hover, press, focus, current page): white box, black text
-}
+})
 
-export const defaultGradientSettings = {
+export const defaultGradientSettings = withProjectDefaults("gradient", {
+  // The service models' hover look (panel: Services).
+  ...defaultRevealSettings,
   ...defaultFooterLayout,
   ...defaultFooterModels,
+  projectionColumns: 100, // dot columns across the viewport during the section reveal
+  gridOpacityVariation: 0, // shared random opacity variation for background dot grids
+  // Layer 2 reveal: the page's text and content (layer-reveal.ts).
+  textRevealUnit: "char" as "char" | "word" | "block",
+  textRevealOrder: "random" as "random" | "linear",
+  textRevealDuration: 0.45, // seconds from the first step to the last
+  textRevealLead: 0.5, // arriving on a page: the content starts this many seconds before the dot grid finishes
+  textRevealSteps: 7,
+  textRevealSkew: 1,
+  textRevealSeed: 7,
+  // About's dot videos (dot-video.tsx). The first six are the supplied DotText code's numbers.
+  aboutDotColumns: 117,
+  aboutDotSize: 1,
+  aboutDotRatio: 0.8,
+  aboutDotColor: "#ffffff",
+  aboutDotOpacity: 1,
+  aboutDotThreshold: 127, // 0..254: a dot where the frame is brighter than this
+  // The grid behind the video: every point of the same lattice, fainter, so the picture stands out on it.
+  aboutGridColor: "#ffffff",
+  aboutGridOpacity: 0.34,
+  aboutGridSize: 1,
+  aboutGridFalloff: 0, // 0 = even grid; 1 = density falls to zero at the edges
+  aboutDotZoom: 1, // 1 = the video covers the box; below 1 shows more of the frame
+  aboutDotFocusX: 50, // % : which part of a cropped frame is shown
+  aboutDotFocusY: 50,
+  projectionHold: 1,
+  projectionDotSize: 1,
+  projectionDotRatio: 0.8,
+  projectionDotDuration: 1,
+  projectionDotSteps: 106,
+  projectionDotDensity: 70,
+  projectionDotSeed: 0,
+  skyEdgeIrregularity: 35,
+  projectionDotColor: "#ffffff",
+  projectionDotOpacity: 1,
   // Palette: the four points of the mesh. `highlight` is the one that follows the cursor.
   highlight: "#eef6fd", shadow: "#0a0a0a", slate: "#58646a", base: "#1a242d",
   // Movement & light
@@ -147,6 +189,17 @@ export const defaultGradientSettings = {
   dotsColumns: 161,    // columns across one card (the video slots use 155 across ~917px: 5.9px cells; a 678px card at 115 columns is the same cell)
   dotsRatio: 2.07,     // cell height ÷ cell width: the glyph aspect of the effect (12.25 ÷ 5.918)
   dotsSize: 1.5,       // px: the dot, the one size for every dot grid on the site (cards, separators, strip, footer, searchlight)
+  projectImageGrayscale: 0, projectImageBrightness: 1, projectImageContrast: 1,
+  projectImageFit: "cover" as "cover" | "contain", projectImageZoom: 1, projectImageX: 50, projectImageY: 50,
+  previewImageGrayscale: 1, previewImageBrightness: 1, previewImageContrast: 1,
+  previewImageFit: "auto" as "auto" | "cover" | "contain", previewImageZoom: 1, previewImageX: 50, previewImageY: 50,
+  nextGridColumns: 80,
+  nextGridSize: 1.5,
+  nextGridRatio: 2.07,
+  nextGridColor: "#8e8e8e",
+  nextGridHoverColor: "#ffffff",
+  nextGridOpacity: 1,
+  nextGridVariation: 0,
   // Featured cards, hover: how the dots behind the title appear (random reveal, same family as the text reveal)
   stripOpacity: 0.5,  // ink per dot (0–1)
   stripSize: 1.3,      // px: the dot
@@ -162,10 +215,15 @@ export const defaultGradientSettings = {
   shadowX: 0,
   shadowY: 2,
   shadowBlur: 1.5,
-}
+})
 export type GradientSettings = typeof defaultGradientSettings
 
 const STORAGE_KEY = "survivors:gradient-settings:v2"
+const PROJECTION_COLUMNS_MIGRATION_KEY = "survivors:projection-columns-default-138:v1"
+const PROJECTION_PACING_MIGRATION_KEY = "survivors:projection-even-pacing:v1"
+const PROJECTION_UNDO_CONFIG_KEY = "survivors:projection-undo-dot-config:v1"
+const PROJECTION_TWO_LAYERS_KEY = "survivors:projection-two-layers:v1"
+const VIDEO_GRID_DEFAULTS_KEY = "survivors:video-grid-defaults-117:v1"
 
 let current: GradientSettings = defaultGradientSettings
 const listeners = new Set<() => void>()
@@ -183,10 +241,70 @@ const hex = (v: unknown, fallback: string) => typeof v === "string" && /^#[0-9a-
 export function loadGradientSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return
+    if (!raw) { localStorage.setItem(PROJECTION_COLUMNS_MIGRATION_KEY, "1"); localStorage.setItem(PROJECTION_PACING_MIGRATION_KEY, "1"); localStorage.setItem(PROJECTION_UNDO_CONFIG_KEY, "1"); localStorage.setItem(PROJECTION_TWO_LAYERS_KEY, "1"); localStorage.setItem(VIDEO_GRID_DEFAULTS_KEY, "1"); return }
     const s = JSON.parse(raw) as Partial<Record<keyof GradientSettings, unknown>>
     const d = defaultGradientSettings
+    if (!localStorage.getItem(VIDEO_GRID_DEFAULTS_KEY)) {
+      Object.assign(s, { aboutDotColumns: d.aboutDotColumns, aboutDotRatio: d.aboutDotRatio, aboutGridSize: d.aboutGridSize, aboutGridOpacity: d.aboutGridOpacity, aboutGridColor: d.aboutGridColor, nextGridVariation: d.nextGridVariation })
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+      localStorage.setItem(VIDEO_GRID_DEFAULTS_KEY, "1")
+    }
+    // Update this one previously saved value once; subsequent user edits remain saveable.
+    if (!localStorage.getItem(PROJECTION_COLUMNS_MIGRATION_KEY)) {
+      s.projectionColumns = d.projectionColumns
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+      localStorage.setItem(PROJECTION_COLUMNS_MIGRATION_KEY, "1")
+    }
+    // The old defaults bunch the reverse transition at the end and overlap cells.
+    // Migrate those defaults once without replacing any other saved settings.
+    if (!localStorage.getItem(PROJECTION_PACING_MIGRATION_KEY)) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+      localStorage.setItem(PROJECTION_PACING_MIGRATION_KEY, "1")
+    }
+    if (!localStorage.getItem(PROJECTION_UNDO_CONFIG_KEY)) {
+      if (s.projectionColumns === 100) s.projectionColumns = d.projectionColumns
+      if (s.projectionDotSize === 1 || s.projectionDotSize === 3) s.projectionDotSize = d.projectionDotSize
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+      localStorage.setItem(PROJECTION_UNDO_CONFIG_KEY, "1")
+    }
+    if (!localStorage.getItem(PROJECTION_TWO_LAYERS_KEY)) {
+      s.projectionColumns = 100; s.projectionDotSize = 1; s.projectionDotRatio = 0.8
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+      localStorage.setItem(PROJECTION_TWO_LAYERS_KEY, "1")
+    }
     setGradientSettings({
+      projectionColumns: Math.round(num(s.projectionColumns, d.projectionColumns, 40, 600)),
+      gridOpacityVariation: num(s.gridOpacityVariation, d.gridOpacityVariation, 0, 1),
+      textRevealUnit: s.textRevealUnit === "word" || s.textRevealUnit === "block" ? s.textRevealUnit : d.textRevealUnit,
+      textRevealOrder: s.textRevealOrder === "linear" ? "linear" : d.textRevealOrder,
+      textRevealDuration: num(s.textRevealDuration, d.textRevealDuration, 0.1, 10),
+      textRevealLead: num(s.textRevealLead, d.textRevealLead, 0, 10),
+      textRevealSteps: Math.round(num(s.textRevealSteps, d.textRevealSteps, 1, 160)),
+      textRevealSkew: num(s.textRevealSkew, d.textRevealSkew, 0.25, 4),
+      textRevealSeed: Math.round(num(s.textRevealSeed, d.textRevealSeed, 0, 999)),
+      aboutDotColumns: Math.round(num(s.aboutDotColumns, d.aboutDotColumns, 10, 160)),
+      aboutDotSize: num(s.aboutDotSize, d.aboutDotSize, 0.5, 16),
+      aboutDotRatio: num(s.aboutDotRatio, d.aboutDotRatio, 0.4, 2),
+      aboutDotColor: hex(s.aboutDotColor, d.aboutDotColor),
+      aboutDotOpacity: num(s.aboutDotOpacity, d.aboutDotOpacity, 0, 1),
+      aboutDotThreshold: Math.round(num(s.aboutDotThreshold, d.aboutDotThreshold, 0, 254)),
+      aboutGridColor: hex(s.aboutGridColor, d.aboutGridColor),
+      aboutGridOpacity: num(s.aboutGridOpacity, d.aboutGridOpacity, 0, 1),
+      aboutGridSize: num(s.aboutGridSize, d.aboutGridSize, 0.5, 16),
+      aboutGridFalloff: num(s.aboutGridFalloff, d.aboutGridFalloff, 0, 1),
+      aboutDotZoom: num(s.aboutDotZoom, d.aboutDotZoom, 0.3, 3),
+      aboutDotFocusX: num(s.aboutDotFocusX, d.aboutDotFocusX, 0, 100),
+      aboutDotFocusY: num(s.aboutDotFocusY, d.aboutDotFocusY, 0, 100),
+      projectionHold: num(s.projectionHold, d.projectionHold, 0, 5),
+      projectionDotSize: num(s.projectionDotSize, d.projectionDotSize, 0.5, 5),
+      projectionDotRatio: num(s.projectionDotRatio, d.projectionDotRatio, 0.4, 2),
+      projectionDotDuration: num(s.projectionDotDuration, d.projectionDotDuration, 0.2, 10),
+      projectionDotSteps: Math.round(num(s.projectionDotSteps, d.projectionDotSteps, 1, 160)),
+      projectionDotDensity: num(s.projectionDotDensity, d.projectionDotDensity, 0, 100),
+      projectionDotSeed: Math.round(num(s.projectionDotSeed, d.projectionDotSeed, 0, 999)),
+      skyEdgeIrregularity: num(s.skyEdgeIrregularity, d.skyEdgeIrregularity, 0, 100),
+      projectionDotColor: hex(s.projectionDotColor, d.projectionDotColor),
+      projectionDotOpacity: num(s.projectionDotOpacity, d.projectionDotOpacity, 0, 1),
       highlight: hex(s.highlight, d.highlight), shadow: hex(s.shadow, d.shadow), slate: hex(s.slate, d.slate), base: hex(s.base, d.base),
       paused: typeof s.paused === "boolean" ? s.paused : d.paused,
       speed: num(s.speed, d.speed, 0.25, 3),
@@ -270,6 +388,27 @@ export function loadGradientSettings() {
       dotsColumns: Math.round(num(s.dotsColumns, d.dotsColumns, 20, 400)),
       dotsRatio: num(s.dotsRatio, d.dotsRatio, 0.5, 4),
       dotsSize: num(s.dotsSize, d.dotsSize, 0.5, 6),
+      projectImageGrayscale: num(s.projectImageGrayscale, d.projectImageGrayscale, 0, 1),
+      projectImageBrightness: num(s.projectImageBrightness, d.projectImageBrightness, 0, 2),
+      projectImageContrast: num(s.projectImageContrast, d.projectImageContrast, 0, 2),
+      projectImageFit: s.projectImageFit === "contain" ? "contain" : d.projectImageFit,
+      projectImageZoom: num(s.projectImageZoom, d.projectImageZoom, 0.5, 3),
+      projectImageX: num(s.projectImageX, d.projectImageX, 0, 100),
+      projectImageY: num(s.projectImageY, d.projectImageY, 0, 100),
+      previewImageGrayscale: num(s.previewImageGrayscale, d.previewImageGrayscale, 0, 1),
+      previewImageBrightness: num(s.previewImageBrightness, d.previewImageBrightness, 0, 2),
+      previewImageContrast: num(s.previewImageContrast, d.previewImageContrast, 0, 2),
+      previewImageFit: s.previewImageFit === "cover" || s.previewImageFit === "contain" ? s.previewImageFit : d.previewImageFit,
+      previewImageZoom: num(s.previewImageZoom, d.previewImageZoom, 0.5, 3),
+      previewImageX: num(s.previewImageX, d.previewImageX, 0, 100),
+      previewImageY: num(s.previewImageY, d.previewImageY, 0, 100),
+      nextGridColumns: Math.round(num(s.nextGridColumns, d.nextGridColumns, 10, 300)),
+      nextGridSize: num(s.nextGridSize, d.nextGridSize, 0.5, 6),
+      nextGridRatio: num(s.nextGridRatio, d.nextGridRatio, 0.5, 4),
+      nextGridColor: hex(s.nextGridColor, d.nextGridColor),
+      nextGridHoverColor: hex(s.nextGridHoverColor, d.nextGridHoverColor),
+      nextGridOpacity: num(s.nextGridOpacity, d.nextGridOpacity, 0, 1),
+      nextGridVariation: num(s.nextGridVariation, d.nextGridVariation, 0, 1),
       stripOpacity: num(s.stripOpacity, d.stripOpacity, 0, 1),
       stripSize: num(s.stripSize, d.stripSize, 0.5, 6),
       stripColor: hex(s.stripColor, d.stripColor),
@@ -283,6 +422,17 @@ export function loadGradientSettings() {
       shadowX: num(s.shadowX, d.shadowX, -10, 10),
       shadowY: num(s.shadowY, d.shadowY, -10, 10),
       shadowBlur: num(s.shadowBlur, d.shadowBlur, 0, 10),
+      srEnabled: typeof s.srEnabled === "boolean" ? s.srEnabled : d.srEnabled,
+      srRadius: num(s.srRadius, d.srRadius, 20, 800), srFeather: num(s.srFeather, d.srFeather, 0, 800), srStrength: num(s.srStrength, d.srStrength, 0, 1),
+      srFollow: num(s.srFollow, d.srFollow, 0, 1000), srFadeIn: num(s.srFadeIn, d.srFadeIn, 0, 3), srFadeOut: num(s.srFadeOut, d.srFadeOut, 0, 3),
+      srColumns: Math.round(num(s.srColumns, d.srColumns, 60, 500)), srBoldness: num(s.srBoldness, d.srBoldness, -1, 1),
+      srCharset: typeof s.srCharset === "string" && REVEAL_CHARSETS.includes(s.srCharset) ? s.srCharset : d.srCharset,
+      srColorMode: s.srColorMode === "monochrome" || s.srColorMode === "source" ? s.srColorMode : d.srColorMode, srColor: hex(s.srColor, d.srColor),
+      srBlack: num(s.srBlack, d.srBlack, 0, 0.9), srWhite: num(s.srWhite, d.srWhite, 0.01, 1), srInvert: typeof s.srInvert === "boolean" ? s.srInvert : d.srInvert,
+      srBreakGrid: s.srBreakGrid === "off" || s.srBreakGrid === "2" || s.srBreakGrid === "4" || s.srBreakGrid === "8" || s.srBreakGrid === "16" ? s.srBreakGrid : d.srBreakGrid,
+      srBreakThreshold: num(s.srBreakThreshold, d.srBreakThreshold, 0, 0.5), srRowWarp: num(s.srRowWarp, d.srRowWarp, 0, 1),
+      srHover: typeof s.srHover === "boolean" ? s.srHover : d.srHover, srHoverRadius: num(s.srHoverRadius, d.srHoverRadius, 10, 500), srHoverWhite: num(s.srHoverWhite, d.srHoverWhite, 0.01, 1),
+      srTiltYaw: num(s.srTiltYaw, d.srTiltYaw, 0, 45), srTiltPitch: num(s.srTiltPitch, d.srTiltPitch, 0, 30), srTiltDamping: num(s.srTiltDamping, d.srTiltDamping, 1, 20),
       ftDots: typeof s.ftDots === "boolean" ? s.ftDots : d.ftDots,
       ftDotsColor: hex(s.ftDotsColor, d.ftDotsColor), ftDotsOpacity: num(s.ftDotsOpacity, d.ftDotsOpacity, 0, 1), ftDotsSize: num(s.ftDotsSize, d.ftDotsSize, 0.5, 6),
       ftKnock: num(s.ftKnock, d.ftKnock, 0, 32), ftRows: Math.round(num(s.ftRows, d.ftRows, 1, 6)), ftCtaRows: Math.round(num(s.ftCtaRows, d.ftCtaRows, 1, 10)), ftCtaSize: num(s.ftCtaSize, d.ftCtaSize, 16, 90), ftCtaLine: num(s.ftCtaLine, d.ftCtaLine, 16, 100), ftSpacer: Math.round(num(s.ftSpacer, d.ftSpacer, 0, 6)), ftIconGap: num(s.ftIconGap, d.ftIconGap, 0, 48),
