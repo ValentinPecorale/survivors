@@ -55,7 +55,7 @@ const studioTurn = new THREE.Quaternion()
 const studioAxis = new THREE.Vector3(0, 1, 0)
 
 /** The tiger's chrome look, as one function: both the tiger and anything else that must match it (the targeted searchlight) use it. */
-function applyChrome(material: SurfaceMaterial, settings: ModelSettings, normalization: number) {
+export function applyChrome(material: SurfaceMaterial, settings: ModelSettings, normalization: number) {
   material.color.set(settings.tigerColor)
   material.roughness = settings.tigerRoughness
   material.metalness = settings.tigerMetalness

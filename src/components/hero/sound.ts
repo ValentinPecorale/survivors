@@ -61,27 +61,37 @@ function output(c: AudioContext) {
 }
 
 /**
- * The hero's own sounds (music, footsteps, plant hover) pass through one extra gain so they can all be taken away together while the
- * sky view is up. The searchlight cue goes straight to the main output and is not affected.
+ * A switchable group of sounds: one extra gain, so everything in it can be faded away together.
+ * The searchlight cue and loops go straight to the main output and are in neither group.
  */
-let heroBus: GainNode | null = null
-function heroOutput(c: AudioContext) {
-  if (!heroBus) { heroBus = c.createGain(); heroBus.gain.value = heroMuted ? 0 : 1; heroBus.connect(output(c)) }
-  return heroBus
+function mutableBus() {
+  let node: GainNode | null = null
+  let muted = false
+  const get = (c: AudioContext) => {
+    if (!node) { node = c.createGain(); node.gain.value = muted ? 0 : 1; node.connect(output(c)) }
+    return node
+  }
+  return {
+    get,
+    /** Cheap to call every frame: it only acts when the state changes. */
+    setMuted(next: boolean, fadeOut: number, fadeIn: number) {
+      if (next === muted) return
+      muted = next
+      if (!ctx) return // nothing has played yet: the flag decides the level of the bus when it is created
+      const gain = get(ctx).gain, now = ctx.currentTime
+      gain.cancelScheduledValues(now)
+      gain.setValueAtTime(gain.value, now)
+      gain.linearRampToValueAtTime(next ? 0 : 1, now + (next ? fadeOut : fadeIn))
+    },
+  }
 }
-let heroMuted = false
-/** Fade the hero's sounds out (sky view) or back in. Cheap to call every frame: it only acts when the state changes. */
-export function setHeroAudioMuted(muted: boolean, fadeOut = 0.8, fadeIn = 1) {
-  if (muted === heroMuted) return
-  heroMuted = muted
-  const c = ctx
-  if (!c) return // nothing has played yet: the flag decides the level of the bus when it is created
-  const gain = heroOutput(c).gain
-  const now = c.currentTime
-  gain.cancelScheduledValues(now)
-  gain.setValueAtTime(gain.value, now)
-  gain.linearRampToValueAtTime(muted ? 0 : 1, now + (muted ? fadeOut : fadeIn))
-}
+/** Footsteps and plant hover: they belong to the forest, so they go whenever the camera leaves it for the sky. */
+const forestBus = mutableBus()
+const heroOutput = forestBus.get
+export const setHeroAudioMuted = (muted: boolean, fadeOut = 0.8, fadeIn = 1) => forestBus.setMuted(muted, fadeOut, fadeIn)
+/** The home music: it runs on every page and gives way only to Contact. */
+const musicBus = mutableBus()
+export const setMusicMuted = (muted: boolean, fadeOut = 0.8, fadeIn = 1) => musicBus.setMuted(muted, fadeOut, fadeIn)
 
 let gated = false
 let gateTimer = 0
@@ -158,7 +168,7 @@ export function updateAmbient(enabled: boolean, volume: number, track: string) {
       const gain = c.createGain()
       source.buffer = buffer; source.loop = true
       gain.gain.value = 0.0001
-      source.connect(gain).connect(heroOutput(c))
+      source.connect(gain).connect(musicBus.get(c))
       source.start()
       ambient = { id: def.url, source, gain }
       emit()
@@ -251,12 +261,13 @@ export function stopLightCue(fade = 0.3) {
 }
 
 /** `volume` is the panel's 0–1 slider, squared like the other levels so the low end has room. */
-export function playLightCue(volume: number, id: string) {
+export function playLightCue(volume: number, id: string): boolean {
   const c = context()
-  if (!c || c.state !== "running" || volume <= 0) return
+  if (!c || volume <= 0) return true
+  if (c.state !== "running") return false
   const def = lightCueDef(id)
   const buffer = load(def.url)
-  if (!buffer) return
+  if (!buffer) return false
   stopLightCue(0.05)
   const source = c.createBufferSource()
   source.buffer = buffer
@@ -266,6 +277,32 @@ export function playLightCue(volume: number, id: string) {
   source.onended = () => { if (lightCue?.source === source) lightCue = null }
   source.start()
   lightCue = { source, gain }
+  return true
+}
+
+// ─── Lever ─────────────────────────────────────────────────────────────────
+/** The slot-machine pull: 1.0s, a first knock near 0.1s and the big clank at 0.4–0.55s. */
+const LEVER_URL = "/audio/lever-pull.mp3"
+export function preloadLeverSound() { load(LEVER_URL) }
+/**
+ * `volume` 0–1 (linear: 0.6 is the shipped level), `delay` in seconds after the click, `speed` 1 = as recorded (it moves
+ * the pitch too). Call from the click itself: it may be the first gesture, the one that lets the browser play sound at all.
+ */
+export function playLeverSound(volume: number, delay: number, speed: number) {
+  const c = context()
+  if (!c || gated || volume <= 0) return
+  const play = () => {
+    const buffer = load(LEVER_URL)
+    if (!buffer || c.state !== "running") return
+    const source = c.createBufferSource(), gain = c.createGain()
+    source.buffer = buffer
+    source.playbackRate.value = speed
+    gain.gain.value = volume
+    source.connect(gain).connect(output(c))
+    source.start(c.currentTime + Math.max(0, delay))
+  }
+  if (c.state === "running") play()
+  else void c.resume().then(play).catch(() => {})
 }
 
 // ─── Searchlight loops ─────────────────────────────────────────────────────

@@ -13,8 +13,9 @@ function Item({ href, className, children, button }: { href: string; className?:
   const target = href.trim()
   // Without a destination a button stays a real <button> (like the navbar's Contact), so it keeps its hover, focus and press states.
   if (!target) return button ? <button type="button" className={className}>{children}</button> : <span className={className}>{children}</span>
+  if (target === "/") return <Link className={className} href="/" scroll={false} onNavigate={event => { event.preventDefault(); window.dispatchEvent(new Event("survivors:home")) }}>{children}</Link>
   // "#name" is a place on the One page: the navbar opens the About card (if needed) and scrolls to it, like the navbar buttons.
-  if (target.startsWith("#")) return <a className={className} href={`/about${target}`} onClick={event => { event.preventDefault(); window.dispatchEvent(new CustomEvent("survivors:go", { detail: target.slice(1) })) }}>{children}</a>
+  if (target.startsWith("#")) return <a className={className} href={`/${target.slice(1)}`} onClick={event => { event.preventDefault(); window.dispatchEvent(new CustomEvent("survivors:go", { detail: target.slice(1) })) }}>{children}</a>
   if (target.startsWith("/")) return <Link className={className} href={target} scroll={false}>{children}</Link>
   return <a className={className} href={target} target="_blank" rel="noopener noreferrer">{children}</a>
 }

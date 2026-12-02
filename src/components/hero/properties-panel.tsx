@@ -1,11 +1,14 @@
 "use client"
 
 import about from "@/content/sections/about.json"
-import { CONTACT_TRACKS, HOVER_SOUNDS, LIGHT_CUES, TRACKS, unlockAudio } from "./sound"
+import { CONTACT_TRACKS, HOVER_SOUNDS, LIGHT_CUES, TRACKS, playLeverSound, unlockAudio } from "./sound"
 import { Fragment, useId, useState, type CSSProperties, type ReactNode } from "react"
 import { saveDefaultSettings } from "./settings-preset"
+import { setRevealPreview, useRevealPreview } from "../ascii-reveal/preview"
+import { REVEAL_CHARSETS, defaultRevealSettings } from "../ascii-reveal/settings"
+import { saveProjectDefaults } from "../project-defaults"
 import { defaultFooterLayout, defaultFooterModels, defaultGradientSettings, getGradientSettings, saveGradientSettings, setGradientSettings, useGradientSettings, type GradientSettings } from "../gradient-settings"
-import { bezierEase, defaultCardSettings, easePresets, saveCardSettings, setCardSettings, useCardSettings, type Bezier, type CardSettings } from "../card-settings"
+import { bezierEase, defaultCardSettings, easePresets, getCardSettings, saveCardSettings, setCardSettings, useCardSettings, type Bezier, type CardSettings } from "../card-settings"
 import { defaultAscii, defaultModel, defaultCamera, defaultText, defaultSearchlights, type AsciiSettings, type ModelSettings } from "./live-settings"
 
 type Props = {
@@ -43,8 +46,8 @@ function Color({ label, value, onChange }: { label: string; value: string; onCha
   return <label className="property-row"><span>{label}</span><span className="property-color"><input aria-label={label} type="color" value={value} onChange={e => onChange(e.target.value)} /><span>{value.toUpperCase()}</span></span></label>
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return <details className="property-group"><summary>{title}</summary><div className="property-group-body">{children}</div></details>
+function Group({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) {
+  return <details className="property-group" open={open}><summary>{title}</summary><div className="property-group-body">{children}</div></details>
 }
 
 const sameBezier = (a: Bezier, b: Bezier) => a.every((v, i) => Math.abs(v - b[i]) < 0.001)
@@ -83,7 +86,7 @@ function EaseEditor({ label, value, onChange }: { label: string; value: Bezier; 
   </div>
 }
 
-type TabId = "hero" | "words" | "who" | "projects" | "clients" | "footer" | "site"
+type TabId = "hero" | "words" | "who" | "services" | "projects" | "clients" | "footer" | "site"
 
 /** The panel's tabs, by page section. A group can appear in two tabs when two sections share it (the controls are the same settings). */
 const TABS: readonly { id: TabId; label: string; sections: readonly { title: string; note?: string; keys: readonly string[] }[] }[] = [
@@ -91,6 +94,14 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
     "id": "hero",
     "label": "Hero",
     "sections": [
+      {
+        "title": "Lever",
+        "keys": [
+          "lever/Light",
+          "lever/Reel",
+          "lever/Sound"
+        ]
+      },
       {
         "title": "ASCII effect",
         "keys": [
@@ -165,18 +176,31 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
   },
   {
     "id": "who",
-    "label": "Who we are",
+    "label": "About videos",
     "sections": [
       {
-        "title": "Video badges",
-        "note": "The badge on each video slot (Braves, Curious, Strategists) uses the same gradient plate, text color and inner shadow as the typewriter words (those controls are the same ones as in Words), plus its own reveal.",
+        "title": "Dot video",
+        "note": "The video stack on About's second screen. Every change applies to all three videos.",
         "keys": [
-          "gradient/Videos scroll",
-          "gradient/Badge reveal",
-          "gradient/Gradient · palette",
-          "gradient/Gradient · movement & light",
-          "gradient/Inner shadow · text"
+          "gradient/Dot video · grid",
+          "gradient/Dot video · dots",
+          "gradient/Dot video · picture"
         ]
+      }
+    ]
+  },
+  {
+    "id": "services",
+    "label": "Services",
+    "sections": [
+      {
+        "title": "3D hover reveal",
+        "note": "The ASCII circle on a service page's models (e.g. /services/branding). Click a step open, then hold the circle here to tune it.",
+        "keys": ["reveal/Circle", "reveal/Timing", "reveal/Characters", "reveal/Under the cursor"]
+      },
+      {
+        "title": "3D cursor tilt",
+        "keys": ["reveal/Tilt"]
       }
     ]
   },
@@ -185,10 +209,15 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
     "label": "Projects",
     "sections": [
       {
+        "title": "Card images",
+        "keys": ["gradient/Left project image", "gradient/Right project image"]
+      },
+      {
         "title": "Card dots",
         "keys": [
           "gradient/Featured cards · title dots reveal",
-          "gradient/Featured cards · ASCII dots"
+          "gradient/Featured cards · ASCII dots",
+          "gradient/Next button dots"
         ]
       }
     ]
@@ -267,6 +296,9 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
       {
         "title": "Page transitions",
         "keys": [
+          "gradient/Sky dot field",
+          "gradient/Page transition",
+          "gradient/Section reveal",
           "cards/Scroll camera",
           "cards/Smooth scroll · inside a card",
           "cards/Open · button or letter key",
@@ -279,13 +311,17 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
 
 /** The gradient-store settings each tab owns (read from its groups): its Reset button puts exactly these back to their defaults. */
 const RESET_KEYS: Partial<Record<TabId, readonly (keyof GradientSettings)[]>> = {
+  services: Object.keys(defaultRevealSettings) as (keyof typeof defaultRevealSettings)[],
   words: ["typeWords", "typeSensitivity", "typeHold", "typeBeat", "typeReversible", "typeHud", "typeSize", "typeWeight", "typeTracking", "typeCase", "typeColor", "typeBg", "highlight", "slate", "base", "shadow", "paused", "speed", "smoothing", "size", "intensity", "warp", "softness", "shadowEnabled", "shadowColor", "shadowOpacity", "shadowX", "shadowY", "shadowBlur"],
-  who: ["whoHold", "badgeDuration", "badgeSteps", "badgeSkew", "badgeSeed", "badgeUnit", "highlight", "slate", "base", "shadow", "paused", "speed", "smoothing", "size", "intensity", "warp", "softness", "shadowEnabled", "shadowColor", "shadowOpacity", "shadowX", "shadowY", "shadowBlur"],
-  projects: ["dotsEnabled", "dotsColor", "dotsOpacity", "dotsColumns", "dotsRatio", "dotsSize", "stripColor", "stripDuration", "stripSteps", "stripSkew", "stripSeed", "stripOpacity", "stripSize"],
+  who: ["gridOpacityVariation", "aboutGridColor", "aboutGridOpacity", "aboutGridSize", "aboutGridFalloff", "aboutDotColumns", "aboutDotSize", "aboutDotRatio", "aboutDotColor", "aboutDotOpacity", "aboutDotThreshold", "aboutDotZoom", "aboutDotFocusX", "aboutDotFocusY"],
+  projects: ["projectImageGrayscale", "projectImageBrightness", "projectImageContrast", "projectImageFit", "projectImageZoom", "projectImageX", "projectImageY", "previewImageGrayscale", "previewImageBrightness", "previewImageContrast", "previewImageFit", "previewImageZoom", "previewImageX", "previewImageY", "dotsEnabled", "dotsColor", "dotsOpacity", "dotsColumns", "dotsRatio", "dotsSize", "aboutDotColumns", "aboutDotRatio", "aboutGridSize", "aboutGridColor", "aboutGridOpacity", "nextGridVariation", "stripColor", "stripDuration", "stripSteps", "stripSkew", "stripSeed", "stripOpacity", "stripSize"],
   clients: ["listSize", "listColor", "listHover", "listLine", "listBg", "listFade", "skullScroll", "skullSpeed", "skullBoost", "skullDecay", "skullSize", "skullColor", "skullRoughness", "skullMetalness", "skullLight", "skullStudioRotation"],
-  footer: ["ftDots", "ftDotsColor", "ftDotsOpacity", "ftDotsSize", "ftKnock", "ftRows", "ftCtaRows", "ftSpacer", "ftTextSize", "ftTextLine", "ftCtaSize", "ftCtaLine", "ftLinkSize", "ftLinkTrack", "ftSmallSize", "ftPad", "ftGap", "ftVerticalGap", "ftBg", "ftTextColor", "ftCtaColor", "ftLinkColor", "ftStateBg", "ftStateText", "ftHoverColor", "ftSmallColor", "fmFollow", "fmYaw", "fmPitch", "fmReach", "fmEase", "fmJawsScale", "fmJawsYaw", "fmJawsPitch", "fmEagleScale", "fmEagleYaw", "fmEaglePitch", "fmTigerScale", "fmTigerYaw", "fmTigerPitch", "fmGap", "fmColor", "fmRoughness", "fmMetalness", "fmLight", "fmStudioRotation", "fmKey", "footerBg", "footerShapeColor", "footerDepth", "footerBevel", "footerFinish", "footerRoughness", "footerMotion", "footerInvert", "footerHorizontal", "footerVertical", "footerSettling", "footerIdle", "footerKeyColor", "footerFillColor", "footerKey", "footerAzimuth", "footerElevation", "footerFill", "footerAmbient", "footerReflections", "footerProjection", "footerZoom", "footerFov", "footerOffsetX", "footerOffsetY"],
-  site: ["lineOpacity", "lineCutoff", "lineHighlight", "lineSlate", "lineBase", "lineShadow", "linePaused", "lineSpeed", "lineDelay", "lineRadius", "lineIntensity", "lineWarp", "lineFeather"],
+  footer: ["ftDots", "ftDotsColor", "ftDotsOpacity", "ftDotsSize", "aboutDotColumns", "aboutDotRatio", "aboutGridSize", "aboutGridColor", "aboutGridOpacity", "nextGridVariation", "ftKnock", "ftRows", "ftCtaRows", "ftSpacer", "ftTextSize", "ftTextLine", "ftCtaSize", "ftCtaLine", "ftLinkSize", "ftLinkTrack", "ftSmallSize", "ftPad", "ftGap", "ftVerticalGap", "ftBg", "ftTextColor", "ftCtaColor", "ftLinkColor", "ftStateBg", "ftStateText", "ftHoverColor", "ftSmallColor", "fmFollow", "fmYaw", "fmPitch", "fmReach", "fmEase", "fmJawsScale", "fmJawsYaw", "fmJawsPitch", "fmEagleScale", "fmEagleYaw", "fmEaglePitch", "fmTigerScale", "fmTigerYaw", "fmTigerPitch", "fmGap", "fmColor", "fmRoughness", "fmMetalness", "fmLight", "fmStudioRotation", "fmKey", "footerBg", "footerShapeColor", "footerDepth", "footerBevel", "footerFinish", "footerRoughness", "footerMotion", "footerInvert", "footerHorizontal", "footerVertical", "footerSettling", "footerIdle", "footerKeyColor", "footerFillColor", "footerKey", "footerAzimuth", "footerElevation", "footerFill", "footerAmbient", "footerReflections", "footerProjection", "footerZoom", "footerFov", "footerOffsetX", "footerOffsetY"],
+  site: ["gridOpacityVariation", "projectionColumns", "textRevealUnit", "textRevealOrder", "textRevealDuration", "textRevealLead", "textRevealSteps", "textRevealSkew", "textRevealSeed", "projectionHold", "projectionDotSize", "projectionDotRatio", "projectionDotDuration", "projectionDotSteps", "projectionDotDensity", "projectionDotSeed", "skyEdgeIrregularity", "projectionDotColor", "projectionDotOpacity", "lineOpacity", "lineCutoff", "lineHighlight", "lineSlate", "lineBase", "lineShadow", "linePaused", "lineSpeed", "lineDelay", "lineRadius", "lineIntensity", "lineWarp", "lineFeather"],
 }
+
+/** True while the site runs on this computer, the only place the project's files can be written. */
+const LOCAL = process.env.NODE_ENV === "development"
 
 const options = (values: string[]) => values.map(value => [value, value.charAt(0).toUpperCase() + value.slice(1)] as [string, string])
 
@@ -295,6 +331,7 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
   const [saveStatus, setSaveStatus] = useState("")
   const cards = useCardSettings()
   const gradient = useGradientSettings()
+  const revealHeld = useRevealPreview()
   const gr = <K extends keyof GradientSettings>(key: K, value: GradientSettings[K]) => setGradientSettings({ ...getGradientSettings(), [key]: value }) // current store value, not the last render: quick successive edits must not overwrite each other
   const c = <K extends keyof CardSettings>(key: K, value: CardSettings[K]) => setCardSettings({ ...cards, [key]: value })
   const a = <K extends keyof AsciiSettings>(key: K, value: AsciiSettings[K]) => onAscii({ ...ascii, [key]: value })
@@ -325,6 +362,104 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
   )
 
   const groups: Record<string, () => ReactNode> = {
+    "reveal/Circle": () => (
+          <Group title="Circle" open>
+            <Toggle label="ASCII reveal" value={gradient.srEnabled} onChange={v => gr("srEnabled", v)} />
+            <Toggle label="Hold circle for preview" value={revealHeld} onChange={setRevealPreview} />
+            <Range label="Radius · px" value={gradient.srRadius} min={20} max={800} step={1} onChange={v => gr("srRadius", v)} />
+            <Range label="Soft edge · px" value={gradient.srFeather} min={0} max={800} step={1} onChange={v => gr("srFeather", v)} />
+            <Range label="Strength" value={gradient.srStrength} min={0} max={1} onChange={v => gr("srStrength", v)} />
+            <p className="property-help">The soft edge fades inward and cannot be wider than the radius; 0 is a hard edge. The preview switch centres the circle on every model showing, and is not saved.</p>
+          </Group>
+    ),
+    "reveal/Timing": () => (
+          <Group title="Timing" open>
+            <Range label="Follow lag · ms" value={gradient.srFollow} min={0} max={1000} step={5} onChange={v => gr("srFollow", v)} />
+            <Range label="Fade in · s" value={gradient.srFadeIn} min={0} max={3} step={0.05} onChange={v => gr("srFadeIn", v)} />
+            <Range label="Fade out · s" value={gradient.srFadeOut} min={0} max={3} step={0.05} onChange={v => gr("srFadeOut", v)} />
+            <p className="property-help">Follow lag: the time the circle takes to cover about 95% of the way to the cursor. Both fades ease out (power2.out).</p>
+          </Group>
+    ),
+    "reveal/Characters": () => (
+          <Group title="Characters">
+            <Select label="Character set" value={gradient.srCharset} options={options(REVEAL_CHARSETS)} onChange={v => gr("srCharset", v)} />
+            <Range label="Columns across the window" value={gradient.srColumns} min={60} max={500} step={1} onChange={v => gr("srColumns", v)} />
+            <Range label="Boldness" value={gradient.srBoldness} min={-1} max={1} onChange={v => gr("srBoldness", v)} />
+            <Select label="Color mode" value={gradient.srColorMode} options={[["monochrome", "One color"], ["source", "From the chrome"]]} onChange={v => gr("srColorMode", v as GradientSettings["srColorMode"])} />
+            <Color label="Character color" value={gradient.srColor} onChange={v => gr("srColor", v)} />
+            <Range label="Black point" value={gradient.srBlack} min={0} max={0.9} onChange={v => gr("srBlack", v)} />
+            <Range label="White point" value={gradient.srWhite} min={0.01} max={1} onChange={v => gr("srWhite", v)} />
+            <Toggle label="Invert" value={gradient.srInvert} onChange={v => gr("srInvert", v)} />
+            <Select label="Adaptive grid" value={gradient.srBreakGrid} options={[["off", "Off"], ["2", "2×"], ["4", "4×"], ["8", "8×"], ["16", "16×"]]} onChange={v => gr("srBreakGrid", v as GradientSettings["srBreakGrid"])} />
+            <Range label="Adaptive grid threshold" value={gradient.srBreakThreshold} min={0} max={0.5} step={0.005} onChange={v => gr("srBreakThreshold", v)} />
+            <Range label="Row warp" value={gradient.srRowWarp} min={0} max={1} onChange={v => gr("srRowWarp", v)} />
+            <p className="property-help">More columns = smaller characters. A lower white point fills in the dark chrome with heavier characters. Adaptive grid and row warp cost more to draw.</p>
+          </Group>
+    ),
+    "reveal/Under the cursor": () => (
+          <Group title="Under the cursor">
+            <Toggle label="Brighter spot" value={gradient.srHover} onChange={v => gr("srHover", v)} />
+            <Range label="Spot radius · px" value={gradient.srHoverRadius} min={10} max={500} step={1} onChange={v => gr("srHoverRadius", v)} />
+            <Range label="Spot white point" value={gradient.srHoverWhite} min={0.01} max={1} onChange={v => gr("srHoverWhite", v)} />
+            <p className="property-help">A lower white point makes the spot brighter.</p>
+          </Group>
+    ),
+    "reveal/Tilt": () => (
+          <Group title="Tilt" open>
+            <Range label="Side to side · °" value={gradient.srTiltYaw} min={0} max={45} step={0.5} onChange={v => gr("srTiltYaw", v)} />
+            <Range label="Up and down · °" value={gradient.srTiltPitch} min={0} max={30} step={0.5} onChange={v => gr("srTiltPitch", v)} />
+            <Range label="Damping" value={gradient.srTiltDamping} min={1} max={20} step={0.5} onChange={v => gr("srTiltDamping", v)} />
+            <p className="property-help">Higher damping follows the cursor more tightly; lower feels heavier. Very wide angles can cut a model off at its panel&apos;s edge.</p>
+          </Group>
+    ),
+    "gradient/Sky dot field": () => (
+      <Group title="Sky dot field">
+        <Range label="All grids · random opacity" value={gradient.gridOpacityVariation} min={0} max={1} step={0.01} onChange={v => gr("gridOpacityVariation", v)} />
+        <Range label="Edge irregularity · %" value={gradient.skyEdgeIrregularity} min={0} max={100} step={1} onChange={v => gr("skyEdgeIrregularity", v)} />
+      </Group>
+    ),
+    "gradient/Page transition": () => (
+      <Group title="Page-to-page · text and dots">
+        <Range label="Dots hold · seconds" value={gradient.projectionHold} min={0} max={5} step={0.1} onChange={v => gr("projectionHold", v)} />
+        <Range label="Dot columns" value={gradient.projectionColumns} min={40} max={600} step={1} onChange={v => gr("projectionColumns", v)} />
+        <Range label="Dot size · px" value={gradient.projectionDotSize} min={0.5} max={5} step={0.1} onChange={v => gr("projectionDotSize", v)} />
+        <Range label="Dot row ratio" value={gradient.projectionDotRatio} min={0.4} max={2} step={0.05} onChange={v => gr("projectionDotRatio", v)} />
+        <Range label="Dot density · %" value={gradient.projectionDotDensity} min={0} max={100} step={1} onChange={v => gr("projectionDotDensity", v)} />
+        <Range label="Dot seed" value={gradient.projectionDotSeed} min={0} max={999} step={1} onChange={v => gr("projectionDotSeed", v)} />
+        <Range label="Dot reveal · seconds" value={gradient.projectionDotDuration} min={0.2} max={10} step={0.1} onChange={v => gr("projectionDotDuration", v)} />
+        <Range label="Dot reveal steps" value={gradient.projectionDotSteps} min={1} max={160} step={1} onChange={v => gr("projectionDotSteps", v)} />
+        <Color label="Dot color" value={gradient.projectionDotColor} onChange={v => gr("projectionDotColor", v)} />
+        <Range label="Dot opacity" value={gradient.projectionDotOpacity} min={0} max={1} step={0.01} onChange={v => gr("projectionDotOpacity", v)} />
+        <Select label="Text reveals by" value={gradient.textRevealUnit} options={[["char", "Letter"], ["word", "Word"], ["block", "Word blocks"]]} onChange={v => gr("textRevealUnit", v as GradientSettings["textRevealUnit"])} />
+        <Select label="Text order" value={gradient.textRevealOrder} options={[["random", "Random"], ["linear", "Reading order"]]} onChange={v => gr("textRevealOrder", v as GradientSettings["textRevealOrder"])} />
+        <Range label="Content starts · seconds before dots end" value={gradient.textRevealLead} min={0} max={5} step={0.05} onChange={v => gr("textRevealLead", v)} />
+        <Range label="Text reveal · seconds" value={gradient.textRevealDuration} min={0.1} max={10} step={0.05} onChange={v => gr("textRevealDuration", v)} />
+        <Range label="Text reveal steps" value={gradient.textRevealSteps} min={1} max={160} step={1} onChange={v => gr("textRevealSteps", v)} />
+        <Range label="Text distribution" value={gradient.textRevealSkew} min={0.25} max={4} step={0.05} onChange={v => gr("textRevealSkew", v)} />
+        <Range label="Text seed" value={gradient.textRevealSeed} min={0} max={999} step={1} onChange={v => gr("textRevealSeed", v)} />
+      </Group>
+    ),
+    "gradient/Section reveal": () => (
+      <Group title="Section reveal">
+        <Range label="Dot columns" value={gradient.projectionColumns} min={40} max={600} step={1} onChange={v => gr("projectionColumns", v)} />
+        <Range label="Dot size · px" value={gradient.projectionDotSize} min={0.5} max={5} step={0.1} onChange={v => gr("projectionDotSize", v)} />
+        <Range label="Dot row ratio" value={gradient.projectionDotRatio} min={0.4} max={2} step={0.05} onChange={v => gr("projectionDotRatio", v)} />
+        <Range label="Dot density · %" value={gradient.projectionDotDensity} min={0} max={100} step={1} onChange={v => gr("projectionDotDensity", v)} />
+        <Range label="Dot seed" value={gradient.projectionDotSeed} min={0} max={999} step={1} onChange={v => gr("projectionDotSeed", v)} />
+        <Range label="Dot reveal · seconds" value={gradient.projectionDotDuration} min={0.2} max={10} step={0.1} onChange={v => gr("projectionDotDuration", v)} />
+        <Range label="Dot reveal steps" value={gradient.projectionDotSteps} min={1} max={160} step={1} onChange={v => gr("projectionDotSteps", v)} />
+        <Color label="Dot color" value={gradient.projectionDotColor} onChange={v => gr("projectionDotColor", v)} />
+        <Range label="Dot opacity" value={gradient.projectionDotOpacity} min={0} max={1} step={0.01} onChange={v => gr("projectionDotOpacity", v)} />
+        <Select label="Text reveals by" value={gradient.textRevealUnit} options={[["char", "Letter"], ["word", "Word"], ["block", "Word blocks"]]} onChange={v => gr("textRevealUnit", v as GradientSettings["textRevealUnit"])} />
+        <Select label="Text order" value={gradient.textRevealOrder} options={[["random", "Random"], ["linear", "Reading order"]]} onChange={v => gr("textRevealOrder", v as GradientSettings["textRevealOrder"])} />
+        <Range label="Content starts · seconds before dots end" value={gradient.textRevealLead} min={0} max={5} step={0.05} onChange={v => gr("textRevealLead", v)} />
+        <Range label="Text reveal · seconds" value={gradient.textRevealDuration} min={0.1} max={10} step={0.05} onChange={v => gr("textRevealDuration", v)} />
+        <Range label="Text reveal steps" value={gradient.textRevealSteps} min={1} max={160} step={1} onChange={v => gr("textRevealSteps", v)} />
+        <Range label="Text distribution" value={gradient.textRevealSkew} min={0.25} max={4} step={0.05} onChange={v => gr("textRevealSkew", v)} />
+        <Range label="Text seed" value={gradient.textRevealSeed} min={0} max={999} step={1} onChange={v => gr("textRevealSeed", v)} />
+        <div className="property-action"><span>Open a section to preview</span><button type="button" onClick={() => window.dispatchEvent(new Event("survivors:preview-section-reveal"))}>Preview reveal</button></div>
+      </Group>
+    ),
     "ascii/_enable": () => (
           <Toggle label="ASCII effect" value={ascii.enabled} onChange={v => a("enabled", v)} />
     ),
@@ -442,7 +577,7 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
             <Select label="Searchlight sound" value={model.lightTrack} options={Object.entries(LIGHT_CUES).map(([id, c]) => [id, c.label] as [string, string])} onChange={v => m("lightTrack", v)} />
             {mr("Searchlight cue volume", "lightVolume", 0, 1)}
             {mr("Searchlight cue delay · seconds", "lightDelay", 0, 1, 0.01)}
-            <p className="property-help">Music loops across all pages after the first click or keypress. The navbar speaker pauses/resumes all audio. The hover sound plays only while the cursor is moving over a tree, plant or grass head (exact silhouette, not a box) and follows cursor speed; hold still and it stops. Footsteps are retimed to the stride, so they follow Speed, Play and Seek (silent in ping-pong). Nudge sync if the thuds land early or late against the paws. Use Save as default to keep your levels.</p>
+            <p className="property-help">The searchlight cue, hum and device cursor sound accompany navigation to every section. Contact music stays exclusive to Contact. The navbar speaker pauses/resumes all audio. The plant hover sound follows cursor movement; footsteps follow the tiger&apos;s stride. Use Save as default to keep your levels.</p>
           </Group>
     ),
     "model/Environment material": () => (
@@ -617,6 +752,41 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
             <Range label="Blend softness" value={gradient.lineFeather} min={0} max={230} step={10} onChange={v => gr("lineFeather", v)} />
           </Group>
     ),
+    "gradient/Left project image": () => (
+      <Group title="Left card image">
+        <Select label="Image fit" value={gradient.projectImageFit} options={[["cover", "Fill frame"], ["contain", "Show whole image"]]} onChange={v => gr("projectImageFit", v as GradientSettings["projectImageFit"])} />
+        <Range label="Grayscale" value={gradient.projectImageGrayscale} min={0} max={1} step={0.01} onChange={v => gr("projectImageGrayscale", v)} />
+        <Range label="Brightness" value={gradient.projectImageBrightness} min={0} max={2} step={0.01} onChange={v => gr("projectImageBrightness", v)} />
+        <Range label="Contrast" value={gradient.projectImageContrast} min={0} max={2} step={0.01} onChange={v => gr("projectImageContrast", v)} />
+        <Range label="Zoom" value={gradient.projectImageZoom} min={0.5} max={3} step={0.01} onChange={v => gr("projectImageZoom", v)} />
+        <Range label="Horizontal position · %" value={gradient.projectImageX} min={0} max={100} step={1} onChange={v => gr("projectImageX", v)} />
+        <Range label="Vertical position · %" value={gradient.projectImageY} min={0} max={100} step={1} onChange={v => gr("projectImageY", v)} />
+      </Group>
+    ),
+    "gradient/Right project image": () => (
+      <Group title="Right card image">
+        <Select label="Image fit" value={gradient.previewImageFit} options={[["auto", "Automatic"], ["cover", "Fill frame"], ["contain", "Show whole image"]]} onChange={v => gr("previewImageFit", v as GradientSettings["previewImageFit"])} />
+        <Range label="Grayscale" value={gradient.previewImageGrayscale} min={0} max={1} step={0.01} onChange={v => gr("previewImageGrayscale", v)} />
+        <Range label="Brightness" value={gradient.previewImageBrightness} min={0} max={2} step={0.01} onChange={v => gr("previewImageBrightness", v)} />
+        <Range label="Contrast" value={gradient.previewImageContrast} min={0} max={2} step={0.01} onChange={v => gr("previewImageContrast", v)} />
+        <Range label="Zoom" value={gradient.previewImageZoom} min={0.5} max={3} step={0.01} onChange={v => gr("previewImageZoom", v)} />
+        <Range label="Horizontal position · %" value={gradient.previewImageX} min={0} max={100} step={1} onChange={v => gr("previewImageX", v)} />
+        <Range label="Vertical position · %" value={gradient.previewImageY} min={0} max={100} step={1} onChange={v => gr("previewImageY", v)} />
+        <p className="property-help">Automatic fills the frame. Choose “Show whole image” to avoid cropping.</p>
+      </Group>
+    ),
+    "gradient/Next button dots": () => (
+          <Group title="Next button · dot grid">
+            <Range label="Columns · shared with videos" value={gradient.aboutDotColumns} min={10} max={160} step={1} onChange={v => gr("aboutDotColumns", v)} />
+            <Range label="Dot size · px" value={gradient.aboutGridSize} min={0.5} max={16} step={0.5} onChange={v => gr("aboutGridSize", v)} />
+            <Range label="Row height · × cell width" value={gradient.aboutDotRatio} min={0.4} max={2} step={0.05} onChange={v => gr("aboutDotRatio", v)} />
+            <Range label="Opacity" value={gradient.aboutGridOpacity} min={0} max={1} step={0.01} onChange={v => gr("aboutGridOpacity", v)} />
+            <Range label="Random opacity" value={gradient.nextGridVariation} min={0} max={1} step={0.01} onChange={v => gr("nextGridVariation", v)} />
+            <p className="property-help">Shared by the Next button and footer, independently of the site-wide setting.</p>
+            <Color label="Dot color" value={gradient.aboutGridColor} onChange={v => gr("aboutGridColor", v)} />
+            <p className="property-help">Columns, size, spacing, opacity and color are shared with the video grid and hover dots. Hover turns this button white.</p>
+          </Group>
+    ),
     "gradient/Featured cards · ASCII dots": () => (
           <Group title="Card halftone · over the picture (off)">
             {shareButton("halftone", { color: gradient.dotsColor, opacity: gradient.dotsOpacity, size: gradient.dotsSize, columns: gradient.dotsColumns })}
@@ -631,32 +801,45 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
     ),
     "gradient/Featured cards · title dots reveal": () => (
           <Group title="Card dots · separators">
-            {shareButton("cards", { color: gradient.stripColor, opacity: gradient.stripOpacity, size: gradient.stripSize, columns: gradient.dotsColumns })}
-            <Color label="Color" value={gradient.stripColor} onChange={v => gr("stripColor", v)} />
-            <Range label="Opacity" value={gradient.stripOpacity} min={0} max={1} step={0.01} onChange={v => gr("stripOpacity", v)} />
-            <Range label="Dot size · px" value={gradient.stripSize} min={0.5} max={6} step={0.1} onChange={v => gr("stripSize", v)} />
-            <Range label="Columns · across a card (all grids)" value={gradient.dotsColumns} min={20} max={400} step={1} onChange={v => gr("dotsColumns", v)} />
+            <Color label="Color · shared with videos" value={gradient.aboutGridColor} onChange={v => gr("aboutGridColor", v)} />
+            <Range label="Opacity" value={gradient.aboutGridOpacity} min={0} max={1} step={0.01} onChange={v => gr("aboutGridOpacity", v)} />
+            <Range label="Dot size · px" value={gradient.aboutGridSize} min={0.5} max={16} step={0.5} onChange={v => gr("aboutGridSize", v)} />
+            <Range label="Columns · shared with videos" value={gradient.aboutDotColumns} min={10} max={160} step={1} onChange={v => gr("aboutDotColumns", v)} />
+            <Range label="Row height · × cell width" value={gradient.aboutDotRatio} min={0.4} max={2} step={0.05} onChange={v => gr("aboutDotRatio", v)} />
             <Range label="Reveal duration · ms" value={gradient.stripDuration} min={0} max={3000} step={10} onChange={v => gr("stripDuration", v)} />
             <Range label="Reveal steps · frames" value={gradient.stripSteps} min={1} max={60} step={1} onChange={v => gr("stripSteps", v)} />
             <Range label="Reveal skew · >1 early, <1 late" value={gradient.stripSkew} min={0.2} max={4} step={0.05} onChange={v => gr("stripSkew", v)} />
             <Range label="Reveal pattern seed" value={gradient.stripSeed} min={0} max={9999} step={1} onChange={v => gr("stripSeed", v)} />
-            <p className="property-help">The dotted separators between the columns of the metadata that slides in on hover. Columns sets the spacing (cells are sized from the card width, so it is the same at any screen size). The reveal settings are how they appear on hover (they show when you hover a card): duration from first step to last, steps = how many frames it snaps to, skew = when most dots land, seed = which random pattern.</p>
+            <p className="property-help">These dots share the video grid’s spacing and appearance. Duration, steps, skew and seed control their hover reveal.</p>
           </Group>
     ),
-    "gradient/Videos scroll": () => (
-          <Group title="Videos scroll">
-            <Range label="Hold after the last video · svh" value={gradient.whoHold} min={0} max={400} step={10} onChange={v => gr("whoHold", v)} />
-            <p className="property-help">Each video reveals over 70svh of scroll (a svh is 1% of the screen height). Once the third is fully in, the frame stays pinned for this much more scroll before the page moves on. 100 = one extra screen of scrolling; 0 releases it right away.</p>
+    "gradient/Dot video · grid": () => (
+          <Group title="Background grid" open>
+            <Range label="All grids · random opacity" value={gradient.gridOpacityVariation} min={0} max={1} step={0.01} onChange={v => gr("gridOpacityVariation", v)} />
+            <Range label="Grid opacity · 0 hides it" value={gradient.aboutGridOpacity} min={0} max={1} step={0.01} onChange={v => gr("aboutGridOpacity", v)} />
+            <Range label="Grid dot size · px" value={gradient.aboutGridSize} min={0.5} max={16} step={0.5} onChange={v => gr("aboutGridSize", v)} />
+            <Range label="Grid falloff · center to edges" value={gradient.aboutGridFalloff} min={0} max={1} step={0.01} onChange={v => gr("aboutGridFalloff", v)} />
+            <Color label="Grid color" value={gradient.aboutGridColor} onChange={v => gr("aboutGridColor", v)} />
+            <p className="property-help">Uses the same columns and row ratio as the video dots. Keep it fainter than them, or the picture disappears into the grid.</p>
           </Group>
     ),
-    "gradient/Badge reveal": () => (
-          <Group title="Badge reveal">
-            <Range label="Duration · ms" value={gradient.badgeDuration} min={0} max={3000} step={10} onChange={v => gr("badgeDuration", v)} />
-            <Range label="Steps · frames" value={gradient.badgeSteps} min={1} max={60} step={1} onChange={v => gr("badgeSteps", v)} />
-            <Range label="Skew · >1 early, <1 late" value={gradient.badgeSkew} min={0.2} max={4} step={0.05} onChange={v => gr("badgeSkew", v)} />
-            <Range label="Pattern seed" value={gradient.badgeSeed} min={0} max={9999} step={1} onChange={v => gr("badgeSeed", v)} />
-            <Select label="Reveals by" value={gradient.badgeUnit} options={[["char", "Letter"], ["word", "Word"]]} onChange={v => gr("badgeUnit", v === "word" ? "word" : "char")} />
-            <p className="property-help">How the label on each video badge appears, the same random reveal as the long texts. Duration is the time from the first step to the last; steps are how many frames it snaps to (fewer = chunkier); skew shifts when most letters land; the seed picks a different random order. A badge is one word, so Letter is the one you can see; Word makes the whole label pop in. Any change replays it on the badges that are on screen.</p>
+    "gradient/Dot video · dots": () => (
+          <Group title="Video dots" open>
+            <Range label="Columns" value={gradient.aboutDotColumns} min={10} max={160} step={1} onChange={v => gr("aboutDotColumns", v)} />
+            <Range label="Dot size · px" value={gradient.aboutDotSize} min={0.5} max={16} step={0.5} onChange={v => gr("aboutDotSize", v)} />
+            <Range label="Row ratio" value={gradient.aboutDotRatio} min={0.4} max={2} step={0.05} onChange={v => gr("aboutDotRatio", v)} />
+            <Color label="Dot color" value={gradient.aboutDotColor} onChange={v => gr("aboutDotColor", v)} />
+            <Range label="Dot opacity" value={gradient.aboutDotOpacity} min={0} max={1} step={0.01} onChange={v => gr("aboutDotOpacity", v)} />
+            <p className="property-help">More columns means finer detail and more work for a phone; the grid stops at 160. Row ratio sets the space between rows as a share of the space between columns.</p>
+          </Group>
+    ),
+    "gradient/Dot video · picture": () => (
+          <Group title="Picture" open>
+            <Range label="Brightness cutoff · lower shows more" value={gradient.aboutDotThreshold} min={0} max={254} step={1} onChange={v => gr("aboutDotThreshold", v)} />
+            <Range label="Video zoom · below 1 shows more of the frame" value={gradient.aboutDotZoom} min={0.3} max={3} step={0.01} onChange={v => gr("aboutDotZoom", v)} />
+            <Range label="Horizontal position · %" value={gradient.aboutDotFocusX} min={0} max={100} step={1} onChange={v => gr("aboutDotFocusX", v)} />
+            <Range label="Vertical position · %" value={gradient.aboutDotFocusY} min={0} max={100} step={1} onChange={v => gr("aboutDotFocusY", v)} />
+            <p className="property-help">A dot is drawn where the video is brighter than the cutoff (0–254). Position moves the picture where it is larger or smaller than the box. Placeholders show only the grid, so these four affect real videos.</p>
           </Group>
     ),
     "gradient/Client list": () => (
@@ -756,6 +939,30 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
             <p className="property-help">Uses the camera keys in the re-exported GLBs. 1× is the authored movement; pause, seek and speed stay synchronized with the run.</p>
           </Group>
     ),
+    "lever/Light": () => (
+          <Group title="Lever light" open>
+            {mr("Light goes out after · seconds", "leverLightDelay", 0, 2, 0.01)}
+            {mr("Light stays out · seconds", "leverLightOff", 0.05, 3, 0.01)}
+            <p className="property-help">Each pull turns the light off once and back on. The delay counts from the click; the lever takes 0.54 seconds to swing. The screen reel starts with the click.</p>
+          </Group>
+    ),
+    "lever/Reel": () => (
+          <Group title="Screen reel" open>
+            {mr("Reel spin · seconds", "leverReelSeconds", 0.3, 3, 0.05)}
+            {mr("Symbols going by", "leverReelSymbols", 2, 30, 1)}
+            <p className="property-help">On each pull the screen spins from top to bottom, slows, and lands on a new emoji. More symbols in the same time spin faster.</p>
+          </Group>
+    ),
+    "lever/Sound": () => (
+          <Group title="Lever sound" open>
+            <Toggle label="Lever sound" value={model.leverSound} onChange={v => { if (v) unlockAudio(); m("leverSound", v) }} />
+            {mr("Lever volume", "leverVolume", 0, 1)}
+            {mr("Lever sound delay · seconds", "leverSoundDelay", 0, 2, 0.01)}
+            {mr("Lever sound speed ×", "leverSoundSpeed", 0.5, 1.5, 0.01)}
+            <div className="property-action"><span>Hear it with these settings</span><button type="button" onClick={() => { if (model.leverSound) playLeverSound(model.leverVolume, model.leverSoundDelay, model.leverSoundSpeed) }}>Play sound</button></div>
+            <p className="property-help">Speed also changes the pitch: lower is slower and heavier. The navbar speaker mutes this sound too. Use Save as default to keep your settings.</p>
+          </Group>
+    ),
     "searchlights/Searchlights": () => (
           <Group title="Searchlights">
             <Toggle label="Show searchlights" value={model.searchlights} onChange={v => m("searchlights", v)} />
@@ -801,14 +1008,15 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
     ),
     "footer/Footer · dots": () => (
           <Group title="Footer · dots">
-            {shareButton("footer", { color: gradient.ftDotsColor, opacity: gradient.ftDotsOpacity, size: gradient.ftDotsSize, columns: gradient.dotsColumns })}
             <Toggle label="Show the dots" value={gradient.ftDots} onChange={v => gr("ftDots", v)} />
-            <Color label="Dot color" value={gradient.ftDotsColor} onChange={v => gr("ftDotsColor", v)} />
-            <Range label="Dot opacity" value={gradient.ftDotsOpacity} min={0} max={1} step={0.01} onChange={v => gr("ftDotsOpacity", v)} />
-            <Range label="Dot size · px" value={gradient.ftDotsSize} min={0.5} max={6} step={0.1} onChange={v => gr("ftDotsSize", v)} />
-            <Range label="Columns · across a card (all grids)" value={gradient.dotsColumns} min={20} max={400} step={1} onChange={v => gr("dotsColumns", v)} />
+            <Color label="Dot color" value={gradient.aboutGridColor} onChange={v => gr("aboutGridColor", v)} />
+            <Range label="Dot opacity" value={gradient.aboutGridOpacity} min={0} max={1} step={0.01} onChange={v => gr("aboutGridOpacity", v)} />
+            <Range label="Dot size · px" value={gradient.aboutGridSize} min={0.5} max={16} step={0.5} onChange={v => gr("aboutGridSize", v)} />
+            <Range label="Columns · shared with Next" value={gradient.aboutDotColumns} min={10} max={160} step={1} onChange={v => gr("aboutDotColumns", v)} />
+            <Range label="Row height · × cell width" value={gradient.aboutDotRatio} min={0.4} max={2} step={0.05} onChange={v => gr("aboutDotRatio", v)} />
+            <Range label="Random opacity · shared with Next" value={gradient.nextGridVariation} min={0} max={1} step={0.01} onChange={v => gr("nextGridVariation", v)} />
             <Range label="Clear space around texts · px" value={gradient.ftKnock} min={0} max={32} step={1} onChange={v => gr("ftKnock", v)} />
-            <p className="property-help">The dots are the same grid as the Featured Projects cards (its pitch comes from the dot columns and ratio in the Projects tab). Clear space is how far the dots stay from every text and from the 3D icons.</p>
+            <p className="property-help">The footer shares its dot appearance with the Next button. Clear space is how far the dots stay from every text and from the 3D icons.</p>
           </Group>
     ),
     "footer/Footer · rows": () => (
@@ -920,7 +1128,15 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
         </section>
       ))}
     </div>
-    <div className="properties-preset"><button onClick={() => setSaveStatus(saveDefaultSettings(ascii, model) && saveCardSettings() && saveGradientSettings() ? "Default saved" : "Could not save in this browser")}>Save as default</button><span role="status">{saveStatus}</span></div>
+    <div className="properties-preset"><button onClick={() => setSaveStatus(saveDefaultSettings(ascii, model) && saveCardSettings() && saveGradientSettings() ? "Default saved" : "Could not save in this browser")}>Save as default</button>{LOCAL && <button type="button" onClick={async () => {
+      setSaveStatus("Saving to the project…")
+      // This browser keeps the same values, then the project gets them.
+      saveDefaultSettings(ascii, model); saveCardSettings(); saveGradientSettings()
+      const done = await saveProjectDefaults({ ascii, model, gradient: getGradientSettings(), cards: getCardSettings() }).catch(() => false)
+      setSaveStatus(done ? "Site default saved" : "Could not write to the project")
+    }}>Make site default</button>}<span role="status">{saveStatus}</span></div>
+    {LOCAL && <p className="property-help properties-preset-help">Save as default: this browser only. Make site default: every setting in every tab becomes the default for the whole site. Only shown on your computer.</p>}
+
     <footer className="properties-footer"><span>{status === "checking" ? "Connecting renderer…" : status === "yes" ? "Changes update in real time" : "Static preview"}</span><button onClick={reset}>Reset {TABS.find(t => t.id === tab)?.label.toLowerCase()}</button></footer>
   </aside>
 }

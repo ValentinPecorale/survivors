@@ -24,9 +24,14 @@ export const skyLook = {
   want: 0 as 0 | 1 | 2,
   /** Leaving was asked for by navigation (Home, Esc, a section): skip the retrace and go straight back. */
   skip: false,
+  /** The user is resting at the searchlight (the scroll route's stop), not passing through it on the way to or from a page. */
+  stop: false,
+  /** A section projection uses the same camera journey without opening Contact. */
+  section: false,
 }
 
 import { useSyncExternalStore } from "react"
+import { setHeroCopyHidden } from "./hero-copy-state"
 
 /** The navbar shows Contact as the current place for as long as the sky view is up (target > 0), so it re-renders when that flips. */
 const listeners = new Set<() => void>()
@@ -38,12 +43,17 @@ export function releaseSkyLook() { skyLook.scrubbing = false; skyLook.target = 0
 
 /** Navigation and Contact: straight to the sky (every step plays in order) or straight back, no retrace. */
 export const setSkyLook = (on: boolean) => {
+  if (on) setHeroCopyHidden(true)
+  else if (!skyLook.section && skyLook.progress <= 0.001) setHeroCopyHidden(false)
   skyLook.scrubbing = false; skyLook.target = on ? 1 : 0
   skyLook.want = on ? 2 : 0; skyLook.skip = !on
+  skyLook.stop = false
   emit()
 }
 export const toggleSkyLook = () => setSkyLook(skyLook.target < 0.5)
 export const skyLooking = () => skyLook.target > 0
+/** The user is on Contact. A section page borrows the same camera journey (`section`), and that is not Contact. */
+export const onContact = () => !skyLook.section && skyLook.want > 0
 
 /**
  * One scroll gesture = one step. Up: side view -> searchlight -> sky. Down retraces it: sky -> searchlight -> side view.
@@ -51,7 +61,9 @@ export const skyLooking = () => skyLook.target > 0
  * Returns whether the gesture was taken.
  */
 export function stepSkyView(direction: 1 | -1) {
+  skyLook.stop = false
   if (direction > 0) {
+    setHeroCopyHidden(true)
     skyLook.skip = false; skyLook.scrubbing = false
     skyLook.want = Math.min(2, skyLook.want + 1) as 1 | 2
     skyLook.target = 1

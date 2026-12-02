@@ -221,12 +221,14 @@ function Plants({ settings, orbitTarget, subjectFrame }: { settings: ModelSettin
     shrinkParams.softness.value = settings.shrinkSoftness
     shrinkParams.overlap.value = settings.shrinkOverlap
     shrink.update(shrinkMeshes.current, {
-      goal: settings.plantsShrink && lightTarget.active && skyLook.target > 0, dt: Math.min(delta, 0.1),
+      goal: lightTarget.active && skyLook.target > 0, plants: settings.plantsShrink, dt: Math.min(delta, 0.1),
       duration: settings.shrinkDuration, spread: settings.shrinkSpread, returnSpeed: settings.shrinkReturn,
       ease: bezierEase([settings.shrinkEaseX1, settings.shrinkEaseY1, settings.shrinkEaseX2, settings.shrinkEaseY2]),
       order: settings.shrinkOrder as ShrinkOrder, focus: lightTarget.point,
     })
-    updateDustFade(dustMeshes.current, shrink.elapsed, settings.shrinkDustFade)
+    updateDustFade(dustMeshes.current, settings.plantsShrink ? shrink.elapsed : 0, settings.shrinkDustFade)
+    // The searchlight appears on the same clock the forest disappears on (searchlights.tsx).
+    lightTarget.forestGone = shrink.progress
     // Sky view: the forest (and the searchlights riding it) slows to a stop while the tiger keeps running.
     if (clip) clip.timeScale = settings.speed * (1 - skyLook.progress)
     runState.forestTime = clip?.time ?? 0

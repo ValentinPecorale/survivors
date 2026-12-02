@@ -144,6 +144,16 @@ export function createCardEngine<Id extends string>(order: readonly Id[], onChan
     /** Direct loads are already settled; no hero flash before hydration. */
     snapshot() { return cards },
 
+    clear() { motion.clear(); commit([]) },
+
+    /** Place a section directly on screen for the sky projection transition. */
+    project(id: Id) {
+      motion.clear()
+      const key = nextKey++
+      motion.set(key, { p: 1, velocity: 0, target: null, scrubbed: false, tween: null })
+      commit([{ key, id, closing: false, entering: false }])
+    },
+
     /** History navigation can interrupt a slide and reveal an earlier card. */
     navigate(id?: Id) {
       // Settle interrupted cards without firing callbacks for an obsolete URL.

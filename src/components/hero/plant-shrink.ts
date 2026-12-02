@@ -57,6 +57,8 @@ export type ShrinkOrder = "nearest" | "farthest" | "random" | "together"
 
 export type ShrinkOptions = {
   goal: boolean
+  /** false = the clock still runs (the searchlight rides it), but the plants stay grown. */
+  plants: boolean
   dt: number
   duration: number
   spread: number
@@ -94,13 +96,15 @@ export function createShrinkDriver() {
       lastTotal = total
       clock.value = THREE.MathUtils.clamp(clock.value + (o.goal ? 1 : -o.returnSpeed) * o.dt / total, 0, 1)
       for (const mesh of meshes) {
-        const p = o.ease(THREE.MathUtils.clamp((clock.value * total - (delays.get(mesh) ?? 0)) / o.duration, 0, 1))
+        const p = !o.plants ? 0 : o.ease(THREE.MathUtils.clamp((clock.value * total - (delays.get(mesh) ?? 0)) / o.duration, 0, 1))
         mesh.userData.shrinkP = p
         mesh.visible = p < 1
       }
     },
     /** Seconds the out animation has been running (0 when everything is grown). */
     get elapsed() { return clock.value * (lastTotal) },
+    /** The whole animation, linear: 0 = everything grown, 1 = every plant gone. */
+    get progress() { return clock.value },
     /** True while any plant is shrunk or shrinking. */
     get active() { return clock.value > 0 },
   }
