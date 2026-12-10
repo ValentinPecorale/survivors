@@ -1,8 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { useDotGrid } from "./dot-grid"
+import { DotVideo } from "./dot-video"
 import { useGradientSettings } from "./gradient-settings"
 import RevealText from "./reveal-text"
 import { FooterDuty } from "./footer-duty"
@@ -21,83 +22,153 @@ function Item({ href, className, children, button }: { href: string; className?:
 }
 
 /**
- * A 1.3px dot on a strip whose top edge sits at a fractional device pixel is smeared over two pixel rows, so that strip reads fainter than its neighbours.
- * Shift each strip's tile origin so the dots always start on a whole device pixel — every row then paints the identical crisp dot.
+ * The dotted field changes height whenever the band's phrase changes size. The dots it gains switch on, and the dots
+ * it loses switch off, in random batches: the strip reveal of the project cards (Projects tab: strip duration, steps,
+ * skew). The field's dots hang from its bottom edge (globals.css), so the ones that stay never move. A canvas over the
+ * changing strip does it: over new rows it paints the background and uncovers dots batch by batch; over lost rows it
+ * paints the old dots and removes them batch by batch.
  */
-function snapDots(root: HTMLElement) {
-  const dpr = window.devicePixelRatio || 1
-  root.querySelectorAll<HTMLElement>(".footer-link-dots, .footer-link-fill").forEach(el => {
-    el.style.backgroundPosition = "0 0"
-    const r = el.getBoundingClientRect()
-    const fx = r.left * dpr, fy = r.top * dpr
-    const dx = (Math.ceil(fx - 1e-3) - fx) / dpr, dy = (Math.ceil(fy - 1e-3) - fy) / dpr
-    el.style.backgroundPosition = `${dx}px ${dy}px`
-  })
+function useFillReveal(fill: RefObject<HTMLElement | null>) {
+  const { stripDuration, stripSteps, stripSkew } = useGradientSettings()
+  const timing = useRef({ stripDuration, stripSteps, stripSkew })
+  useEffect(() => { timing.current = { stripDuration, stripSteps, stripSkew } }, [stripDuration, stripSteps, stripSkew])
+  useEffect(() => {
+    const el = fill.current
+    if (!el) return
+    const canvas = document.createElement("canvas")
+    canvas.className = "sf-fill-reveal"
+    el.appendChild(canvas)
+    const ctx = canvas.getContext("2d")
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let previous = el.clientHeight, raf = 0, run = 0
+    const stop = () => { cancelAnimationFrame(raf); canvas.style.height = "0px" }
+    const play = async (grow: boolean, top: number, height: number) => {
+      const id = ++run
+      cancelAnimationFrame(raf)
+      if (!ctx) return
+      const style = getComputedStyle(el), px = (name: string, fallback: number) => parseFloat(style.getPropertyValue(name)) || fallback
+      const cellW = px("--grey-dot-w", 6), cellH = px("--grey-dot-h", 6), tileH = px("--footer-dot-pattern-h", cellH)
+      const url = /url\(["']?([^"')]+)["']?\)/.exec(style.getPropertyValue("--grey-dots"))?.[1]
+      const background = getComputedStyle(el.closest(".survivors-footer") ?? el).backgroundColor
+      let pattern: CanvasPattern | null = null
+      if (!grow) {
+        if (!url) return
+        const image = new Image(); image.src = url
+        try { await image.decode() } catch { return }
+        if (id !== run) return
+        pattern = ctx.createPattern(image, "repeat")
+      }
+      const dpr = window.devicePixelRatio || 1, width = el.clientWidth, bottom = el.clientHeight
+      canvas.style.top = `${top}px`; canvas.style.height = `${height}px`
+      canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr)
+      // The grid hangs from the field's bottom edge: where its rows and tiles start inside this canvas.
+      const cellOffset = ((bottom - top) % cellH) - cellH, tileOffset = ((bottom - top) % tileH) - tileH
+      pattern?.setTransform(new DOMMatrix().translate(0, tileOffset * dpr))
+      const cols = Math.ceil(width / cellW), rows = Math.ceil((height - cellOffset) / cellH), count = cols * rows
+      const order = Array.from({ length: count }, (_, i) => i)
+      for (let i = count - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
+      const { stripDuration: duration, stripSteps: steps, stripSkew: skew } = timing.current
+      const due = new Float32Array(count)
+      order.forEach((cell, rank) => { due[cell] = steps > 1 ? Math.floor(Math.pow(rank / count, skew) * (steps - 1)) / (steps - 1) * duration : 0 })
+      const start = performance.now()
+      const draw = (now: number) => {
+        const elapsed = now - start
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        ctx.fillStyle = grow ? background : pattern!
+        // Growing: cover the cells still waiting to switch on. Shrinking: paint the cells not yet switched off.
+        for (let cell = 0; cell < count; cell++) {
+          if (elapsed >= due[cell]) continue
+          const x = (cell % cols) * cellW, y = cellOffset + Math.floor(cell / cols) * cellH
+          ctx.fillRect(Math.floor(x * dpr), Math.floor(y * dpr), Math.ceil(cellW * dpr), Math.ceil(cellH * dpr))
+        }
+        if (elapsed < duration) raf = requestAnimationFrame(draw); else stop()
+      }
+      raf = requestAnimationFrame(draw)
+    }
+    const observer = new ResizeObserver(() => {
+      const height = el.clientHeight, change = height - previous
+      previous = height
+      if (Math.abs(change) < 1 || reduce.matches) return
+      // The field's top edge moves: new rows appear at the top; lost rows are the strip just above it.
+      void (change > 0 ? play(true, 0, change) : play(false, change, -change))
+    })
+    observer.observe(el)
+    return () => { observer.disconnect(); cancelAnimationFrame(raf); run++; canvas.remove() }
+  }, [fill])
 }
 
-/** Footer navigation: page link, three-row dot strip, optional social link; one dot pitch between rows. */
+/**
+ * The animals that cross the footer's dotted field, one per crossing, in this order. Each clip is cropped to the animal
+ * and lifted by `gain` so its body clears the glyph threshold (they are shot dark on black; the wolf and shark are lighter).
+ */
+const RUNNERS = [
+  { src: "/videos/run-wolf.webm", label: "wolf", gain: 1.3 },
+  { src: "/videos/run-tiger.webm", label: "tiger", gain: 2 },
+  { src: "/videos/run-bull.webm", label: "bull", gain: 3.2 },
+  { src: "/videos/run-eagle.webm", label: "eagle", gain: 3.5 },
+  { src: "/videos/run-rhino.webm", label: "rhino", gain: 2 },
+  { src: "/videos/run-orca.webm", label: "orca", gain: 3 },
+  { src: "/videos/run-shark.webm", label: "shark", gain: 1.8 },
+] as const
+/** Seconds per crossing (dot-video.tsx `travel`). The next animal enters as the last one leaves. */
+const RUN_SECONDS = 3.5
+
+/**
+ * The footer (Figma 736:1960 / 736:2187), one screen tall. At the top, 8 apart: a 24px strip of dots, the typed band, a
+ * #1f1f1f rule, then the statement (left) beside a dotted field exactly as tall as it (right). At the bottom, 32 / 24 in:
+ * the small print at the left, level with the last of the link rows at the right: send a flare, home, about | github
+ * (github 5 after the dots, not 8), services | linkedin, work | discord. Each row is its labels with dots between;
+ * hovering a link lights that row's dots. The space between the two parts takes up whatever the band does not.
+ */
 export function SiteFooter() {
   const section = useRef<HTMLElement>(null)
-  const s = useGradientSettings()
   useDotGrid(section)
-
-  // The height of both halves, in dot rows: the sentence plus the bottom line, rounded up to whole rows, never less than the right half needs.
+  const fill = useRef<HTMLDivElement>(null)
+  useFillReveal(fill)
+  // The animals run only while the field is on screen; off it, the clip holds its frame.
+  const [fillVisible, setFillVisible] = useState(false)
+  // Which animal: the crossing number on the same clock dot-video.tsx moves them by, so each swap lands between crossings.
+  const [runner, setRunner] = useState(0)
+  const settings = useGradientSettings()
   useEffect(() => {
-    const root = section.current
-    const text = root?.querySelector<HTMLElement>(".site-footer-text")
-    if (!root || !text) return
-    const measure = () => {
-      const dot = parseFloat(root.style.getPropertyValue("--dot-h"))
-      if (!(dot > 0)) return
-      // The gap between rows is whole dot pitches (the panel value, rounded), so the dot lattice runs unbroken from strip to strip at every width.
-      const pitch = dot / 2
-      const gap = s.ftVerticalGap <= 0 ? 0 : Math.max(1, Math.round(s.ftVerticalGap / pitch)) * pitch
-      root.style.setProperty("--ft-row-gap", `${gap}px`)
-      // The footer tile has two visible dot rows per layout unit: three dots = 1.5 units, plus seven gaps of one dot pitch.
-      const ctaHeight = root.querySelector<HTMLElement>(".site-footer-call")?.getBoundingClientRect().height ?? s.ftCtaLine
-      const least = ctaHeight / dot + 6 * 1.5 + Math.max(1.5, s.ftSpacer) + 7 * gap / dot
-      const need = Math.ceil((text.getBoundingClientRect().height + s.ftRows * dot) / dot)
-      root.style.setProperty("--ft-total-rows", String(Math.max(least, need)))
-      snapDots(root)
+    if (!fillVisible) return
+    let timer = 0
+    const next = () => {
+      const crossing = performance.now() / 1000 / RUN_SECONDS
+      setRunner(Math.floor(crossing) % RUNNERS.length)
+      timer = window.setTimeout(next, (Math.ceil(crossing + 1e-6) - crossing) * RUN_SECONDS * 1000 + 5)
     }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(text)
-    window.addEventListener("resize", measure)
-    return () => { ro.disconnect(); window.removeEventListener("resize", measure) }
-  }, [s.ftVerticalGap, s.ftCtaLine, s.ftCtaSize, s.ftRows, s.ftSpacer, s.ftTextSize, s.ftTextLine])
-
-  // Every number of the Footer tab in the properties panel, as variables the stylesheet reads.
-  const vars = {
-    "--ft-bg": s.ftBg, "--ft-knock": `${s.ftKnock}px`, "--ft-rows": s.ftRows, "--ft-cta-rows": s.ftCtaRows, "--ft-cta-size": `${s.ftCtaSize}px`, "--ft-cta-line": `${s.ftCtaLine}px`, "--ft-spacer": s.ftSpacer, "--ft-icon-gap": `${s.ftIconGap}px`,
-    "--ft-text-size": `${s.ftTextSize}px`, "--ft-text-line": `${s.ftTextLine}px`,
-    "--ft-link-size": `${s.ftLinkSize}px`, "--ft-link-track": `${s.ftLinkTrack}em`, "--ft-small-size": `${s.ftSmallSize}px`,
-    "--ft-vertical-gap": `${s.ftVerticalGap}px`, "--ft-pad": `${s.ftPad}px`, "--ft-gap": `${s.ftGap}px`,
-    "--ft-text-color": s.ftTextColor, "--ft-link-color": s.ftLinkColor, "--ft-cta-color": s.ftCtaColor, "--ft-state-bg": s.ftStateBg, "--ft-state-text": s.ftStateText, "--ft-hover-color": s.ftHoverColor, "--ft-small-color": s.ftSmallColor,
-  } as CSSProperties
-  return (
-    <><FooterDuty /><footer ref={section} className="site-footer" aria-label="Footer" data-dots={s.ftDots ? undefined : "off"} style={vars}>
-      <div className="site-footer-lead">
-        <RevealText as="p" className="site-footer-text" text={footer.text} trigger="inView" />
-        <p className="site-footer-note">{footer.location}. {footer.copyright}</p>
+    next()
+    return () => window.clearTimeout(timer)
+  }, [fillVisible])
+  useEffect(() => {
+    const el = fill.current
+    if (!el) return
+    const observer = new IntersectionObserver(([entry]) => setFillVisible(entry.isIntersecting))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const link = (label: string) => [...footer.links, footer.call, ...footer.socials].find(item => item.label.toLowerCase() === label)!
+  const go = (label: string) => { const item = link(label); return <Item button={!footer.socials.includes(item)} href={item.href} className="sf-link">{item.label}</Item> }
+  const rows: { left?: string; right?: string; tight?: boolean }[] = [
+    { left: "send a flare" }, { left: "home" }, { left: "about", right: "github", tight: true }, { left: "services", right: "linked in" }, { left: "work", right: "discord" },
+  ]
+  return <footer ref={section} className="survivors-footer" aria-label="Footer">
+    <div className="sf-top">
+      <i className="sf-topdots" aria-hidden="true" />
+      <FooterDuty />
+      <hr className="sf-rule" />
+      <div className="sf-intro">
+        <RevealText as="p" className="sf-statement" text={footer.text} trigger="inView" />
+        {/* The animals as glyphs (dot-video.tsx), one per cell of the field's own grey grid, crossing left to right. */}
+        <div ref={fill} className="sf-fill sf-fill-video"><DotVideo src={RUNNERS[runner].src} label={`Running ${RUNNERS[runner].label}, animated dot illustration`} running={fillVisible} fit="contain" gain={RUNNERS[runner].gain} onPageGrid travel={RUN_SECONDS} levels={{ black: settings.ftRunBlack, white: settings.ftRunWhite }} /></div>
       </div>
-      <div className="footer-link-layout">
-        <div className="site-footer-row site-footer-row--cta">
-          <Item button href={footer.call.href} className="site-footer-cta site-footer-call">{footer.call.label}</Item>
-          <span className="footer-link-dots footer-call-dots" aria-hidden="true" />
-        </div>
-        <div className="footer-link-fill" aria-hidden="true" />
-        <nav aria-label="Footer" className="footer-link-stack">
-          {footer.links.map((link, index) => {
-            const social = footer.socials.toReversed()[index - (footer.links.length - footer.socials.length)]
-            return <div className="footer-link-row" key={link.label}>
-              <Item button href={link.href} className="site-footer-cta footer-link-button">{link.label}</Item>
-              <span className="footer-link-dots" aria-hidden="true" />
-              {social && <Item href={social.href} className="site-footer-cta footer-link-button footer-social-button">{social.label}</Item>}
-            </div>
-          })}
-        </nav>
-      </div>
-    </footer></>
-  )
+    </div>
+    <div className="sf-body">
+      <p className="sf-note">{footer.location}. {footer.copyright}</p>
+      <nav className="sf-links" aria-label="Footer">
+        {rows.map(row => <div className={row.tight ? "sf-row sf-row-tight" : "sf-row"} key={row.left ?? row.right ?? "dots"}>{row.left && go(row.left)}<i className="sf-dots" aria-hidden="true" />{row.right && go(row.right)}</div>)}
+      </nav>
+    </div>
+  </footer>
 }

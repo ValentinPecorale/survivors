@@ -40,6 +40,9 @@ export const defaultFooterModels = withProjectDefaults("gradient", {
  */
 export const defaultFooterLayout = withProjectDefaults("gradient", {
   ftDots: true, ftDotsColor: "#8e8e8e", ftDotsOpacity: 0.45, ftDotsSize: 1.3,
+  // The animals crossing the dotted field (site-footer.tsx), 0..1 of each clip's brightness after its own lift:
+  // darker than the black point shows no glyph; the white point is where the glyphs reach the densest one.
+  ftRunBlack: 0, ftRunWhite: 1,
   ftKnock: 8,           // px of clear space between a text (or icon) and the dots
   ftRows: 3,            // dot rows per button / text row (page links, socials, place, copyright)
   ftCtaRows: 5,         // dot rows of the call to action ("Send a flare", 47/45 bold): the columns are this + 6 × ftRows + the spacer
@@ -434,6 +437,7 @@ export function loadGradientSettings() {
       srHover: typeof s.srHover === "boolean" ? s.srHover : d.srHover, srHoverRadius: num(s.srHoverRadius, d.srHoverRadius, 10, 500), srHoverWhite: num(s.srHoverWhite, d.srHoverWhite, 0.01, 1),
       srTiltYaw: num(s.srTiltYaw, d.srTiltYaw, 0, 45), srTiltPitch: num(s.srTiltPitch, d.srTiltPitch, 0, 30), srTiltDamping: num(s.srTiltDamping, d.srTiltDamping, 1, 20),
       ftDots: typeof s.ftDots === "boolean" ? s.ftDots : d.ftDots,
+      ftRunBlack: num(s.ftRunBlack, d.ftRunBlack, 0, 0.95), ftRunWhite: num(s.ftRunWhite, d.ftRunWhite, 0.05, 1),
       ftDotsColor: hex(s.ftDotsColor, d.ftDotsColor), ftDotsOpacity: num(s.ftDotsOpacity, d.ftDotsOpacity, 0, 1), ftDotsSize: num(s.ftDotsSize, d.ftDotsSize, 0.5, 6),
       ftKnock: num(s.ftKnock, d.ftKnock, 0, 32), ftRows: Math.round(num(s.ftRows, d.ftRows, 1, 6)), ftCtaRows: Math.round(num(s.ftCtaRows, d.ftCtaRows, 1, 10)), ftCtaSize: num(s.ftCtaSize, d.ftCtaSize, 16, 90), ftCtaLine: num(s.ftCtaLine, d.ftCtaLine, 16, 100), ftSpacer: Math.round(num(s.ftSpacer, d.ftSpacer, 0, 6)), ftIconGap: num(s.ftIconGap, d.ftIconGap, 0, 48),
       ftTextSize: num(s.ftTextSize, d.ftTextSize, 16, 90), ftTextLine: num(s.ftTextLine, d.ftTextLine, 16, 100),

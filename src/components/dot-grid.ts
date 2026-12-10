@@ -61,7 +61,7 @@ export function useDotGrid(target: RefObject<HTMLElement | null>) {
       const square = card > 0 ? dotTile({ dotsColor: "#FFFFFF", dotsOpacity: 1, dotsColumns, dotsRatio: 1, dotsSize, gridOpacityVariation } as GradientSettings, card) : null
       // The plain grid of the footer (its dot colour and opacity from the panel; the designs use #8E8E8E), for fields that do not carry a gradient.
       // A service page's plates are drawn like it (Figma 406:509: single 1px dots, evenly lit, about 6px apart).
-      const footer = el.matches(".site-footer, .service-page, .work-showcase, .project-page, .lever-button")
+      const footer = el.matches(".site-footer, .service-page, .work-showcase, .home-feed, .project-page, .lever-button, .sky-contact-form, .survivors-footer")
       const grey = card > 0 ? footer
         ? dotTile({ dotsColor: aboutGridColor, dotsOpacity: aboutGridOpacity, dotsColumns: aboutDotColumns, dotsRatio: aboutDotRatio, dotsSize: aboutGridSize, gridOpacityVariation: nextGridVariation } as GradientSettings, aboutVideoGridWidth())
         : dotTile({ dotsColor: ftDotsColor, dotsOpacity: ftDotsOpacity, dotsColumns, dotsRatio: 1, dotsSize: ftDotsSize, gridOpacityVariation } as GradientSettings, card) : null
@@ -75,6 +75,9 @@ export function useDotGrid(target: RefObject<HTMLElement | null>) {
       if (footer && grey) {
         el.style.setProperty("--footer-dot-pattern-w", `${grey.w * grey.repeat}px`)
         el.style.setProperty("--footer-dot-pattern-h", `${grey.h * grey.repeat}px`)
+        // One cell of that grid, for marks sized in whole dots (the 2 × 2 filter markers).
+        el.style.setProperty("--grey-dot-w", `${grey.w}px`)
+        el.style.setProperty("--grey-dot-h", `${grey.h}px`)
       }
       el.style.setProperty("--strip-dots", `url(${square.url})`)
       el.style.setProperty("--dot-w", `${tile.w}px`)

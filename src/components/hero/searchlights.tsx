@@ -8,20 +8,21 @@ import { useEffect, useMemo } from "react"
 import * as THREE from "three"
 import { abs, dot, float, floor, fract, length, max, positionWorld, screenCoordinate, sin, smoothstep, step, texture as tslTexture, uniform, uv, vec2, vec4 } from "three/tsl"
 import { MeshBasicNodeMaterial } from "three/webgpu"
-import { useGradientSettings } from "../gradient-settings"
+import { getGradientSettings, useGradientSettings } from "../gradient-settings"
 import { scrollCamera } from "../card-settings"
 import { lightTarget } from "./light-target"
-import { onContact, releaseSkyLook, skyLook } from "./sky-look"
+import { HOLD_AFTER_ARRIVAL_MS, leaveSearchlightForSky, onContact, releaseSkyLook, skyLook } from "./sky-look"
 import { SkyDotGrid } from "./sky-dot-grid"
 import { CONTACT_TRACKS, contactVoice, deviceCursorVoice, industrialHum, playLightCue, preloadLightCue, setHeroAudioMuted, setMusicMuted, stopLightCue, unlockAudio } from "./sound"
 import { useChromeMaterial } from "./tiger-surface"
 import { lampBounds, useFoldLamp } from "./fold-lamp"
 import { useLeverControl } from "./lever-control"
 import { clearScreen } from "./lens-screen"
-import { deviceReveal, useDeviceTransition } from "./device-transition"
-import { getProjectionTexture, PROJECTION_ASPECT } from "./projection-image"
+import { deviceReveal, screenOn, useDeviceTransition } from "./device-transition"
+import { getProjectionTexture, PROJECTION_ASPECT, projectionContent } from "./projection-image"
 import { setContactFormVisible } from "./contact-state"
 import { setHeroCopyHidden } from "./hero-copy-state"
+import { setSkyHole } from "./dot-layer"
 
 import type { ModelSettings } from "./live-settings"
 
@@ -63,6 +64,10 @@ function gridPitch(viewportWidth: number, columns: number) {
  * threshold, so the fade is dots thinning out, never smaller or dimmer dots). Dots draw on layer 1, outside
  * the ASCII pass, so they stay crisp squares, while trees in front still cover them (environment depth is kept).
  */
+/** The beam's clear zone round the lamp, in device widths (see the dots material). */
+const BEAM_SAFE = 1.1
+const BEAM_SAFE_RAMP = 0.6
+
 export function Searchlights({ clipTime, settings }: { clipTime: () => number; settings: ModelSettings }) {
   const { scene, animations } = useGLTF(SEARCHLIGHTS_URL)
   const { actions, mixer } = useAnimations(animations, scene)
@@ -127,6 +132,9 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
       // Preserve full density near the lamp; thin the dots progressively over 1–12 device widths.
       const distance = length(positionWorld.sub(grid.lamp)).div(grid.reach)
       const falloff = float(1).sub(smoothstep(float(1), float(12), distance)).mul(0.85).add(0.15)
+        // A safe area round the lamp: no beam dots within BEAM_SAFE device widths, then they thin in over BEAM_SAFE_RAMP, so the
+        // light starts a little in front of the lamp and its screen stays readable.
+        .mul(smoothstep(float(BEAM_SAFE), float(BEAM_SAFE + BEAM_SAFE_RAMP), distance))
       const shape = (source.map ? tslTexture(source.map, uv()).a : float(1)).mul(grid.density).mul(falloff)
       const material = new MeshBasicNodeMaterial()
       material.colorNode = vec4(grid.color, 1)
@@ -180,17 +188,21 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
     window.addEventListener("blur", stop)
     return () => { canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerleave", stop); window.removeEventListener("blur", stop); stop() }
   }, [settings.deviceCursorSound, settings.deviceCursorVolume, settings.searchlights, settings.searchlightSkyFocus])
+  // The skull's dissolve: the share of its dots switched off (0..1), in the same random batches as the sky's dot grid.
+  const skullGone = useMemo(() => uniform(0), [])
   // The projection: a camera-facing plane on layer 0, so it goes through the same ASCII pass as the forest (glyphs, not pixels).
   const projection = useMemo(() => {
     const material = new MeshBasicNodeMaterial({ color: "#ffffff", transparent: false, alphaTest: 0.5, fog: false, toneMapped: false, depthTest: false, side: THREE.DoubleSide })
     const cell = floor(screenCoordinate.div(grid.pitch))
     const offset = abs(screenCoordinate.sub(cell.mul(grid.pitch)).sub(grid.pitch.mul(0.5)))
-    material.opacityNode = step(max(offset.x, offset.y), grid.size.mul(0.5)).mul(tslTexture(getProjectionTexture(), uv()).a)
+    // Each dot has its own random rank; a dot goes out once the dissolve passes it.
+    const rank = fract(sin(dot(cell, vec2(127.1, 311.7))).mul(43758.5453))
+    material.opacityNode = step(max(offset.x, offset.y), grid.size.mul(0.5)).mul(tslTexture(getProjectionTexture(), uv()).a).mul(step(skullGone, rank))
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material)
     mesh.layers.set(1)
     mesh.visible = false; mesh.frustumCulled = false; mesh.scale.set(1, PROJECTION_ASPECT, 1)
     return mesh
-  }, [grid])
+  }, [grid, skullGone])
   useEffect(() => {
     ;(projection.material as MeshBasicNodeMaterial).map = getProjectionTexture()
     scene.add(projection)
@@ -198,7 +210,11 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
   }, [scene, projection])
 
   const lights = useMemo(() => scene.children.filter(child => child.name.startsWith("BeaconLight_")), [scene])
-  const track = useMemo(() => ({ light: null as THREE.Object3D | null, box: new THREE.Box3(), center: new THREE.Vector3(), last: new THREE.Vector3(), shift: new THREE.Vector3(), fresh: true, wasUp: false, wasContact: false, unfold: 0, humFor: 0, ride: new THREE.Vector3(), lit: 0, skyHold: 0, lamp: "off" as "off" | "in" | "out", scale: new THREE.Vector3(), right: new THREE.Vector3(), exit: 0, cue: 0, music: 0, skyMusic: false, quat: new THREE.Quaternion() }), [])
+  // For measuring where the skull lands on screen at the end of the camera's turn (the sky dot grid's gap).
+  const gl = useThree(state => state.gl)
+  const holeCamera = useMemo(() => new THREE.PerspectiveCamera(), [])
+  const holePoint = useMemo(() => new THREE.Vector3(), [])
+  const track = useMemo(() => ({ light: null as THREE.Object3D | null, box: new THREE.Box3(), center: new THREE.Vector3(), last: new THREE.Vector3(), shift: new THREE.Vector3(), fresh: true, wasUp: false, wasContact: false, unfold: 0, humFor: 0, ride: new THREE.Vector3(), lit: 0, screenTime: 0, skyHold: 0, formFor: 0, userPull: false, contactPulled: false, lamp: "off" as "off" | "in" | "out", scale: new THREE.Vector3(), right: new THREE.Vector3(), exit: 0, cue: 0, music: 0, skyMusic: false, quat: new THREE.Quaternion() }), [])
 
   // Picking another Contact track while the sky step is playing swaps it over.
   useEffect(() => {
@@ -251,14 +267,16 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
     track.humFor = humActive ? track.humFor + dt : 0
     if (humActive && track.humFor >= settings.humDelay) industrialHum.start(settings.humVolume, settings.humFadeIn)
     else if (!humActive) industrialHum.stop(skyLook.skip ? 0.3 : settings.humFadeOut)
-    // Footsteps and plant hover leave with the forest. The home music stays on every page and gives way only to Contact.
+    // Footsteps and plant hover leave with the forest. The home music gives way as soon as the camera leaves the hero: at the
+    // searchlight (its hum and light cue take over) and in the sky (the Contact music); it comes back on the way home.
     setHeroAudioMuted(skyLook.target > 0)
-    setMusicMuted(contact)
+    setMusicMuted(contact || skyLook.target > 0)
     // Contact can also begin with the camera already up (pressed from a section page), so watch Contact itself, not the camera.
     const enteringContact = contact && !track.wasContact
     track.wasContact = contact
     // The cue marks the camera leaving the initial view for the targeted device; stepping back before it ends fades it out.
-    if ((enteringContact || (entering && sectionJourney)) && follow && settings.lightSound) {
+    // Once per journey, as the camera leaves the hero: going on from the searchlight stop up to the sky does not cue it again.
+    if (entering && (enteringContact || sectionJourney) && follow && settings.lightSound) {
       window.clearTimeout(track.cue); unlockAudio()
       const deadline = performance.now() + settings.lightDelay * 1000 + 2500
       const play = () => {
@@ -266,9 +284,9 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
       }
       track.cue = window.setTimeout(play, settings.lightDelay * 1000)
     } else if (!contact && !sectionJourney) { window.clearTimeout(track.cue); stopLightCue() }
-    // The Contact music belongs to the sky step only (the camera move up to the sky, `want` 2): it loops from the moment that move starts
-    // (plus the panel's delay) and fades out as soon as you step back to the searchlight or leave.
-    const skyActive = contact && settings.contactMusic && follow && skyLook.want === 2 && lightTarget.look > 0.001
+    // The Contact music (the form's) plays from the searchlight camera on: it starts as the camera leaves the hero for the
+    // searchlight (plus the panel's delay), carries on through the sky and the form, and fades out once you head home.
+    const skyActive = settings.contactMusic && follow && skyLook.target > 0 && skyLook.want >= 1
     if (skyActive !== track.skyMusic) {
       track.skyMusic = skyActive
       window.clearTimeout(track.music)
@@ -322,11 +340,24 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
     // The chrome reverses only once the lamp is dark and the camera is back on it.
     const retrace = skyLook.want === 0 && !skyLook.skip && track.lamp === "off" && lightTarget.look <= 0.001
     transition.update(device3d, delta, pointer, reduced, retrace)
-    // The lever can be pulled while the camera rests on the finished chrome lamp. The screen goes back to the skull once the
-    // chrome is gone, so an emoji leaves with the same cells that brought the screen in.
+    // The lever works while the camera rests on the finished chrome lamp. Resting there on the scroll route (stop), the user
+    // gets it: its marker shows on hover and a click pulls. The Contact button pulls it on its own instead, once, with no
+    // marker. The screen goes back to the skull once the chrome is gone, so an emoji leaves with the cells that brought it.
     // A pull restarts the wait for the bulb's next failing burst, so the pull's one blink is the only one.
     if (leverControl.pulling && track.lamp === "in") track.lit = Math.min(track.lit, BULB_STEADY)
-    leverControl.setReady(!!device3d && arrived && chromeDone && skyLook.stop && lightTarget.look <= 0.001)
+    if (!device3d || !chromeDone || entering) track.screenTime = 0
+    else if (arrived && skyLook.want > 0) track.screenTime = reduced ? BULB_STEADY : Math.min(BULB_STEADY, track.screenTime + dt)
+    const skullReady = track.screenTime >= BULB_STEADY
+    screenOn.value = Number(track.screenTime > 0 && flicker(track.screenTime))
+    const leverReady = skullReady && !!device3d && arrived && chromeDone && lightTarget.look <= 0.001
+    leverControl.setReady(leverReady, skyLook.stop && skyLook.want === 1)
+    // A lever pulled at the searchlight stop sends you on up to the sky once the pull is over.
+    if (track.userPull && !leverControl.pulling) { track.userPull = false; leaveSearchlightForSky() }
+    else if (leverControl.pulling && skyLook.stop && skyLook.want === 1 && !skyLook.auto) track.userPull = true
+    if (leverReady && !skyLook.atSearchlight) skyLook.heldUntil = Math.max(skyLook.heldUntil, performance.now() + HOLD_AFTER_ARRIVAL_MS)
+    skyLook.atSearchlight = leverReady
+    if (!skyLook.auto || !onContact()) track.contactPulled = false
+    else if (!track.contactPulled && leverReady) { track.contactPulled = true; leverControl.pull() }
     if (!deviceReveal.active) clearScreen()
     // A pull of the lever flicks the beam once (lever-control.ts). The bulb's own state carries on underneath.
     for (const light of lights) for (const child of light.children) if (child.name.startsWith("BeaconBeam")) child.visible = light === track.light && on && !leverControl.lightOut
@@ -335,7 +366,18 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
     track.skyHold = skySettled ? track.skyHold + dt : 0
     const formVisible = !skyLook.section && track.skyHold >= 0.5
     setContactFormVisible(formVisible)
-    projection.visible = !!track.light && on && !formVisible && !skyLook.section
+    // When the form arrives the skull's dots go out in random batches, on the sky grid's clock (dot-layer.ts: it waits 0.2s,
+    // then switches its batches over the rest of the duration), rather than the skull vanishing at once.
+    track.formFor = formVisible ? track.formFor + dt : 0
+    let gone = 0
+    if (formVisible) {
+      const g = getGradientSettings()
+      const steps = Math.max(1, g.projectionDotSteps), span = Math.max(0, g.projectionDotDuration - 0.2), elapsed = track.formFor - 0.2
+      const switched = reduced ? steps : elapsed < 0 ? 0 : span === 0 || steps === 1 ? steps : Math.min(steps, Math.floor(elapsed / span * (steps - 1) + 1e-6) + 1)
+      gone = switched / steps
+    }
+    skullGone.value = gone
+    projection.visible = (!settings.searchlightChrome || skullReady) && !!track.light && on && !skyLook.section && gone < 1
     if (track.light) {
       // Use the centre ray of the shifted lens, rotated into the final sky pose. The optical axis alone
       // is off-centre when the device framing uses setViewOffset; leave the camera and its target untouched.
@@ -347,9 +389,22 @@ export function Searchlights({ clipTime, settings }: { clipTime: () => number; s
       projection.position.copy(scene.worldToLocal(track.center))
       projection.scale.set(width / track.scale.x, height / track.scale.y, 1)
       projection.quaternion.copy(scene.getWorldQuaternion(track.quat).invert()).multiply(lightTarget.skyQuat)
+      // The sky's dot grid leaves the skull's place empty (dot-layer.ts). The grid is laid out in the camera's final pose, so the
+      // skull's own outline (not its whole picture) is measured there: the camera turned to skyQuat, same lens, same place.
+      const c = projectionContent, frame = gl.domElement.getBoundingClientRect()
+      holeCamera.copy(camera as THREE.PerspectiveCamera); holeCamera.quaternion.copy(lightTarget.skyQuat); holeCamera.updateMatrixWorld()
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+      for (const [fx, fy] of [[c.left, c.top], [c.right, c.top], [c.left, c.bottom], [c.right, c.bottom]]) {
+        // Plane corners: x from -width/2 (picture left), y from +height/2 (picture top), in the sky pose.
+        holePoint.set((fx - 0.5) * width, (0.5 - fy) * height, 0).applyQuaternion(lightTarget.skyQuat).add(track.center).project(holeCamera)
+        const px = frame.left + (holePoint.x + 1) / 2 * frame.width, py = frame.top + (1 - holePoint.y) / 2 * frame.height
+        left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, py); bottom = Math.max(bottom, py)
+      }
+      setSkyHole({ x: (left + right) / 2, y: (top + bottom) / 2, rx: (right - left) / 2, ry: (bottom - top) / 2 })
     }
     // The step-2 camera move (hero-scene reads lightTarget.look) runs on time, not on scroll.
-    const lookGoal = skyLook.want === 2 && arrived && chromeDone && track.lamp === "in" && track.lit >= BULB_STEADY ? 1 : 0
+    // The camera waits for a pull in progress (Contact's own, on arrival) before it looks up.
+    const lookGoal = (!settings.searchlightChrome || skullReady) && skyLook.want === 2 && arrived && chromeDone && track.lamp === "in" && track.lit >= BULB_STEADY && !leverControl.pulling ? 1 : 0
     lightTarget.look = reduced ? lookGoal : THREE.MathUtils.clamp(lightTarget.look + dt * (lookGoal ? 1 / Math.max(0.1, settings.lookIn) : -1 / Math.max(0.1, settings.lookOut)), 0, 1)
     // The sky view lets go (and the tiger comes back) a beat after the chrome is back to ASCII.
     if (skyLook.want === 0 && skyLook.target > 0 && !skyLook.skip) {

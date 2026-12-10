@@ -22,6 +22,8 @@ export function StaticSectionTextProvider({ children }: { children: ReactNode })
   return <StaticSectionText.Provider value>{children}</StaticSectionText.Provider>;
 }
 
+export const HOVER_REVEAL = { duration: 700, steps: 14, scramble: 360, cycle: 88, charset: "symbols" } as const
+
 export type Unit = "word" | "block" | "char";
 
 export const CHARSETS = {

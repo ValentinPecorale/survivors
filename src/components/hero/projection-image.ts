@@ -11,6 +11,8 @@ const WIDTH = 256, HEIGHT = 229
 export const PROJECTION_ASPECT = HEIGHT / WIDTH
 
 let texture: THREE.CanvasTexture | null = null
+/** Where the shape actually is in the picture, as fractions (0..1) from the top left. The whole picture until it loads. */
+export const projectionContent = { left: 0, top: 0, right: 1, bottom: 1 }
 export function getProjectionTexture() {
   if (texture) return texture
   const canvas = document.createElement("canvas")
@@ -27,6 +29,10 @@ export function getProjectionTexture() {
       data.data[i] = data.data[i + 1] = data.data[i + 2] = 255
       data.data[i + 3] = 255 - luminance
     }
+    // The shape's own bounds (its visible pixels), so the sky can leave room for the shape and not for the empty picture.
+    let left = WIDTH, top = HEIGHT, right = -1, bottom = -1
+    for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) if (data.data[(y * WIDTH + x) * 4 + 3] > 64) { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y) }
+    if (right >= left) Object.assign(projectionContent, { left: left / WIDTH, top: top / HEIGHT, right: (right + 1) / WIDTH, bottom: (bottom + 1) / HEIGHT })
     context.putImageData(data, 0, 0)
     loaded.needsUpdate = true
   }

@@ -2,7 +2,8 @@
 
 import about from "@/content/sections/about.json"
 import { CONTACT_TRACKS, HOVER_SOUNDS, LIGHT_CUES, TRACKS, playLeverSound, unlockAudio } from "./sound"
-import { Fragment, useId, useState, type CSSProperties, type ReactNode } from "react"
+import { Fragment, useId, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { saveDefaultSettings } from "./settings-preset"
 import { setRevealPreview, useRevealPreview } from "../ascii-reveal/preview"
 import { REVEAL_CHARSETS, defaultRevealSettings } from "../ascii-reveal/settings"
@@ -250,6 +251,7 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
         "title": "Footer",
         "keys": [
           "footer/Footer · dots",
+          "footer/Footer · animals",
           "footer/Footer · rows",
           "footer/Footer · type & spacing",
           "footer/Footer · colors"
@@ -316,7 +318,7 @@ const RESET_KEYS: Partial<Record<TabId, readonly (keyof GradientSettings)[]>> = 
   who: ["gridOpacityVariation", "aboutGridColor", "aboutGridOpacity", "aboutGridSize", "aboutGridFalloff", "aboutDotColumns", "aboutDotSize", "aboutDotRatio", "aboutDotColor", "aboutDotOpacity", "aboutDotThreshold", "aboutDotZoom", "aboutDotFocusX", "aboutDotFocusY"],
   projects: ["projectImageGrayscale", "projectImageBrightness", "projectImageContrast", "projectImageFit", "projectImageZoom", "projectImageX", "projectImageY", "previewImageGrayscale", "previewImageBrightness", "previewImageContrast", "previewImageFit", "previewImageZoom", "previewImageX", "previewImageY", "dotsEnabled", "dotsColor", "dotsOpacity", "dotsColumns", "dotsRatio", "dotsSize", "aboutDotColumns", "aboutDotRatio", "aboutGridSize", "aboutGridColor", "aboutGridOpacity", "nextGridVariation", "stripColor", "stripDuration", "stripSteps", "stripSkew", "stripSeed", "stripOpacity", "stripSize"],
   clients: ["listSize", "listColor", "listHover", "listLine", "listBg", "listFade", "skullScroll", "skullSpeed", "skullBoost", "skullDecay", "skullSize", "skullColor", "skullRoughness", "skullMetalness", "skullLight", "skullStudioRotation"],
-  footer: ["ftDots", "ftDotsColor", "ftDotsOpacity", "ftDotsSize", "aboutDotColumns", "aboutDotRatio", "aboutGridSize", "aboutGridColor", "aboutGridOpacity", "nextGridVariation", "ftKnock", "ftRows", "ftCtaRows", "ftSpacer", "ftTextSize", "ftTextLine", "ftCtaSize", "ftCtaLine", "ftLinkSize", "ftLinkTrack", "ftSmallSize", "ftPad", "ftGap", "ftVerticalGap", "ftBg", "ftTextColor", "ftCtaColor", "ftLinkColor", "ftStateBg", "ftStateText", "ftHoverColor", "ftSmallColor", "fmFollow", "fmYaw", "fmPitch", "fmReach", "fmEase", "fmJawsScale", "fmJawsYaw", "fmJawsPitch", "fmEagleScale", "fmEagleYaw", "fmEaglePitch", "fmTigerScale", "fmTigerYaw", "fmTigerPitch", "fmGap", "fmColor", "fmRoughness", "fmMetalness", "fmLight", "fmStudioRotation", "fmKey", "footerBg", "footerShapeColor", "footerDepth", "footerBevel", "footerFinish", "footerRoughness", "footerMotion", "footerInvert", "footerHorizontal", "footerVertical", "footerSettling", "footerIdle", "footerKeyColor", "footerFillColor", "footerKey", "footerAzimuth", "footerElevation", "footerFill", "footerAmbient", "footerReflections", "footerProjection", "footerZoom", "footerFov", "footerOffsetX", "footerOffsetY"],
+  footer: ["ftDots", "ftRunBlack", "ftRunWhite", "ftDotsColor", "ftDotsOpacity", "ftDotsSize", "aboutDotColumns", "aboutDotRatio", "aboutGridSize", "aboutGridColor", "aboutGridOpacity", "nextGridVariation", "ftKnock", "ftRows", "ftCtaRows", "ftSpacer", "ftTextSize", "ftTextLine", "ftCtaSize", "ftCtaLine", "ftLinkSize", "ftLinkTrack", "ftSmallSize", "ftPad", "ftGap", "ftVerticalGap", "ftBg", "ftTextColor", "ftCtaColor", "ftLinkColor", "ftStateBg", "ftStateText", "ftHoverColor", "ftSmallColor", "fmFollow", "fmYaw", "fmPitch", "fmReach", "fmEase", "fmJawsScale", "fmJawsYaw", "fmJawsPitch", "fmEagleScale", "fmEagleYaw", "fmEaglePitch", "fmTigerScale", "fmTigerYaw", "fmTigerPitch", "fmGap", "fmColor", "fmRoughness", "fmMetalness", "fmLight", "fmStudioRotation", "fmKey", "footerBg", "footerShapeColor", "footerDepth", "footerBevel", "footerFinish", "footerRoughness", "footerMotion", "footerInvert", "footerHorizontal", "footerVertical", "footerSettling", "footerIdle", "footerKeyColor", "footerFillColor", "footerKey", "footerAzimuth", "footerElevation", "footerFill", "footerAmbient", "footerReflections", "footerProjection", "footerZoom", "footerFov", "footerOffsetX", "footerOffsetY"],
   site: ["gridOpacityVariation", "projectionColumns", "textRevealUnit", "textRevealOrder", "textRevealDuration", "textRevealLead", "textRevealSteps", "textRevealSkew", "textRevealSeed", "projectionHold", "projectionDotSize", "projectionDotRatio", "projectionDotDuration", "projectionDotSteps", "projectionDotDensity", "projectionDotSeed", "skyEdgeIrregularity", "projectionDotColor", "projectionDotOpacity", "lineOpacity", "lineCutoff", "lineHighlight", "lineSlate", "lineBase", "lineShadow", "linePaused", "lineSpeed", "lineDelay", "lineRadius", "lineIntensity", "lineWarp", "lineFeather"],
 }
 
@@ -328,6 +330,7 @@ const options = (values: string[]) => values.map(value => [value, value.charAt(0
 export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Props) {
   const [tab, setTab] = useState<TabId>("hero")
   const [open, setOpen] = useState(true)
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false)
   const [saveStatus, setSaveStatus] = useState("")
   const cards = useCardSettings()
   const gradient = useGradientSettings()
@@ -1019,6 +1022,13 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
             <p className="property-help">The footer shares its dot appearance with the Next button. Clear space is how far the dots stay from every text and from the 3D icons.</p>
           </Group>
     ),
+    "footer/Footer · animals": () => (
+          <Group title="Footer · animals">
+            <Range label="Black point · darker shows no glyph" value={gradient.ftRunBlack} min={0} max={0.95} step={0.01} onChange={v => gr("ftRunBlack", v)} />
+            <Range label="White point · brightest glyph from here" value={gradient.ftRunWhite} min={0.05} max={1} step={0.01} onChange={v => gr("ftRunWhite", v)} />
+            <p className="property-help">The animals crossing the footer&apos;s dotted field, drawn as glyphs. Raise the black point to drop the dim parts (and any haze around them); lower the white point to make more of each animal reach the densest glyphs. Each clip keeps its own brightness lift on top.</p>
+          </Group>
+    ),
     "footer/Footer · rows": () => (
           <Group title="Footer · rows">
             <Range label="Dot rows per button / text" value={gradient.ftRows} min={1} max={6} step={1} onChange={v => gr("ftRows", v)} />
@@ -1111,9 +1121,12 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
     if (tab === "footer") setGradientSettings({ ...getGradientSettings(), ...defaultFooterLayout, ...defaultFooterModels })
   }
 
-  if (!open) return <button className="properties-launcher" onClick={() => setOpen(true)} aria-expanded={false}>⠿ <span>Properties</span><span>↗</span></button>
+  // The panel lives on the page itself (a portal to <body>, fixed in the corner), not inside the hero, so it stays on
+  // screen on every section down to the footer. It is mounted after hydration (the server has no <body> to portal to).
+  if (!mounted) return null
+  if (!open) return createPortal(<button className="properties-launcher" onClick={() => setOpen(true)} aria-expanded={false}>⠿ <span>Properties</span><span>↗</span></button>, document.body)
 
-  return <aside className="properties-panel" aria-label="Live properties">
+  return createPortal(<aside className="properties-panel" aria-label="Live properties">
     <header className="properties-header"><span className="properties-grip" aria-hidden>⠿</span><strong>Properties</strong><span className="properties-live"><i />Live</span><button onClick={() => setOpen(false)} aria-label="Hide properties" title="Hide properties">−</button></header>
     <div className="properties-tabs" role="tablist" aria-label="Object properties">
       {TABS.map(t => <button key={t.id} id={`${t.id}-tab`} role="tab" aria-selected={tab === t.id} aria-controls={`${t.id}-properties`} onClick={() => setTab(t.id)}>{t.label}</button>)}
@@ -1138,5 +1151,5 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
     {LOCAL && <p className="property-help properties-preset-help">Save as default: this browser only. Make site default: every setting in every tab becomes the default for the whole site. Only shown on your computer.</p>}
 
     <footer className="properties-footer"><span>{status === "checking" ? "Connecting renderer…" : status === "yes" ? "Changes update in real time" : "Static preview"}</span><button onClick={reset}>Reset {TABS.find(t => t.id === tab)?.label.toLowerCase()}</button></footer>
-  </aside>
+  </aside>, document.body)
 }

@@ -2,7 +2,7 @@
   "text": "Survivors is more than a brand. It's a mindset. Built for those who keep moving, push boundaries, and refuse to give up. No matter the odds, we survive. Stay alive. Stay a survivor.",
   "call": {
     "label": "Send a flare",
-    "href": ""
+    "href": "#contact"
   },
   "socials": [
     {
@@ -39,7 +39,7 @@
     },
     {
       "label": "contact",
-      "href": ""
+      "href": "#contact"
     }
   ]
 }

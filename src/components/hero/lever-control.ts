@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber"
 import { useEffect, useMemo, useRef } from "react"
 import * as THREE from "three"
 import { useDotGrid } from "../dot-grid"
-import { clearScreen, getEmojiTexture, startReel, turnReel } from "./lens-screen"
+import { clearScreen } from "./lens-screen"
 import { playLeverSound, preloadLeverSound } from "./sound"
 import type { ModelSettings } from "./live-settings"
 
@@ -19,10 +19,8 @@ export const PULL_SECONDS = (PULL.length - 1) / FPS
 function lightPlan(s: ModelSettings) {
   const offAt = s.leverLightDelay, backAt = offAt + s.leverLightOff
   return {
-    /** How long the screen's reel runs, from the click. */
-    reel: Math.max(0.1, s.leverReelSeconds),
-    /** The lever can be pulled again once the swing, the light and the reel are all done. */
-    end: Math.max(PULL_SECONDS, backAt, s.leverReelSeconds),
+    /** The lever can be pulled again once the swing and the light are both done. (No screen reel: the screen keeps the skull.) */
+    end: Math.max(PULL_SECONDS, backAt),
     dark: (time: number) => time >= offAt && time < backAt,
   }
 }
@@ -54,10 +52,12 @@ const HOVER_SLACK = 12
 export function useLeverControl(lever: { object: THREE.Object3D; knob: THREE.Vector3; device: THREE.Object3D; bounds: THREE.Box3; turn: (angle: number) => void }, settings: ModelSettings) {
   const canvas = useThree(state => state.gl.domElement)
   const button = useRef<HTMLButtonElement | null>(null)
+  // The pull itself, so Contact can pull the lever on its own (searchlights.tsx).
+  const pullRef = useRef<() => void>(() => {})
   // The panel's latest numbers, for the click handler and the frame loop. A pull keeps the plan it started with.
   const latest = useRef(settings)
   useEffect(() => { latest.current = settings }, [settings])
-  const state = useMemo(() => ({ plan: null as ReturnType<typeof lightPlan> | null, ready: false, time: -1, landed: false, shown: "", area: { left: 0, top: 0, right: 0, bottom: 0 }, held: false, home: { x: 0, y: 0 }, box: new THREE.Box3(), point: new THREE.Vector3() }), [])
+  const state = useMemo(() => ({ plan: null as ReturnType<typeof lightPlan> | null, ready: false, interactive: false, time: -1, area: { left: 0, top: 0, right: 0, bottom: 0 }, held: false, home: { x: 0, y: 0 }, box: new THREE.Box3(), point: new THREE.Vector3() }), [])
 
   useEffect(() => {
     const element = document.createElement("button")
@@ -66,17 +66,18 @@ export function useLeverControl(lever: { object: THREE.Object3D; knob: THREE.Vec
     element.setAttribute("aria-label", "Pull the searchlight lever")
     element.innerHTML = MARKUP
     element.hidden = true
-    const pull = () => {
+    // Starts a pull. Clicks only start one while the lever is offered to the user (`interactive`); Contact starts its own.
+    const start = () => {
       if (!state.ready || state.time >= 0) return
       state.time = 0
-      state.landed = false
       // A marker that is up stays up for the whole pull, though it swings out from under the pointer.
       state.held = element.hasAttribute("data-near")
       const s = latest.current
       state.plan = lightPlan(s)
-      state.shown = startReel(Math.round(s.leverReelSymbols))
       if (s.leverSound) playLeverSound(s.leverVolume, s.leverSoundDelay, s.leverSoundSpeed)
     }
+    const pull = () => { if (state.interactive) start() }
+    pullRef.current = start
     element.addEventListener("click", pull)
     // A click or tap anywhere on the searchlight. Anything that is a control of its own keeps its click.
     const onLamp = (event: MouseEvent) => {
@@ -87,7 +88,6 @@ export function useLeverControl(lever: { object: THREE.Object3D; knob: THREE.Vec
     window.addEventListener("click", onLamp)
     document.body.appendChild(element)
     button.current = element
-    getEmojiTexture()
     preloadLeverSound()
     return () => { window.removeEventListener("click", onLamp); document.documentElement.classList.remove("lever-hover"); element.remove(); button.current = null; clearScreen() }
   }, [state])
@@ -120,29 +120,23 @@ export function useLeverControl(lever: { object: THREE.Object3D; knob: THREE.Vec
 
   // Priority 0.6: after the camera has been posed, so the button sits where the lever is drawn.
   useFrame(({ camera }, delta) => {
-    // The view has moved on: drop the pull in progress, with the reel on its result.
-    if (state.time >= 0 && !state.ready) { state.time = -1; lever.turn(0); turnReel(1) }
+    // The view has moved on: drop the pull in progress.
+    if (state.time >= 0 && !state.ready) { state.time = -1; lever.turn(0) }
     if (state.time >= 0 && state.plan) {
       state.time += Math.min(delta, 0.05)
-      if (!state.landed) {
-        turnReel(state.time / state.plan.reel)
-        // The result is announced once the reel has stopped on it.
-        if (state.time >= state.plan.reel) {
-          state.landed = true
-          button.current?.setAttribute("aria-label", `Pull the searchlight lever. The screen shows ${state.shown}`)
-        }
-      }
       lever.turn(state.time < PULL_SECONDS ? pullAngle(state.time) : 0)
       if (state.time >= state.plan.end) state.time = -1
     }
     const element = button.current
     if (!element) return
     // Not on the frame the button appears: the marker needs to be there, unseen, to fade in from.
-    const appearing = element.hidden && state.ready
-    if (element.hidden === state.ready) element.hidden = !state.ready
+    // The button (and its marker) is there only while the user is offered the lever: resting at the searchlight.
+    const shown = state.ready && state.interactive
+    const appearing = element.hidden && shown
+    if (element.hidden === shown) element.hidden = !shown
     // The searchlight's outline on screen: the box round its standing bounds, a little wider once the pointer is in.
     const slack = element.hasAttribute("data-near") ? HOVER_SLACK : 0, area = state.area
-    if (state.ready) {
+    if (shown) {
       const frame = canvas.getBoundingClientRect(), { min, max } = lever.bounds
       area.left = area.top = Infinity; area.right = area.bottom = -Infinity
       for (let corner = 0; corner < 8; corner++) {
@@ -154,15 +148,15 @@ export function useLeverControl(lever: { object: THREE.Object3D; knob: THREE.Vec
     } else { area.left = area.top = 0; area.right = area.bottom = -1 }
     const at = pointer.current
     // The marker counts too, as "pull" reaches past the lamp.
-    const over = state.ready && !appearing && !!at && at.free && (element.matches(":hover") || (at.x >= area.left && at.x <= area.right && at.y >= area.top && at.y <= area.bottom))
-    const near = over || (state.ready && state.time >= 0 && state.held)
+    const over = shown && !appearing && !!at && at.free && (element.matches(":hover") || (at.x >= area.left && at.x <= area.right && at.y >= area.top && at.y <= area.bottom))
+    const near = over || (shown && state.time >= 0 && state.held)
     if (element.hasAttribute("data-near") !== near) element.toggleAttribute("data-near", near)
     // The hand cursor, only while a click would pull.
     const hand = near && state.time < 0
     if (document.documentElement.classList.contains("lever-hover") !== hand) document.documentElement.classList.toggle("lever-hover", hand)
     // No hand cursor while a pull is running (globals.css).
     if (element.hasAttribute("data-pulling") !== state.time >= 0) element.toggleAttribute("data-pulling", state.time >= 0)
-    if (!state.ready) return
+    if (!shown) return
     // The button keeps to the lever's resting place while it moves; the marker, inside it, goes with the knob.
     if (state.time >= 0) { placeMark(element, camera, true); return }
     state.box.setFromObject(lever.object)
@@ -183,8 +177,11 @@ export function useLeverControl(lever: { object: THREE.Object3D; knob: THREE.Vec
   }, 0.6)
 
   return useMemo(() => ({
-    /** Whether the lever is there to pull this frame: only while the user rests on the chrome lamp. */
-    setReady(ready: boolean) { state.ready = ready },
+    /** `ready`: the camera rests on the finished chrome lamp, so a pull can run. `interactive`: the user is offered the lever
+     *  (the scroll route's stop at the searchlight): its marker shows on hover and a click pulls. */
+    setReady(ready: boolean, interactive = true) { state.ready = ready; state.interactive = ready && interactive },
+    /** Pulls the lever on its own (Contact does this once on arrival), marker or not. Ignored while not ready or mid-pull. */
+    pull() { pullRef.current() },
     /** True from the click until the pull is over. */
     get pulling() { return state.time >= 0 },
     /** True while a pull has the searchlight dark. */
