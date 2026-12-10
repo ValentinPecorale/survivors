@@ -33,6 +33,10 @@ let canvas: HTMLCanvasElement | null = null
 let pose: SkyPose | null = null
 let reveal: (DotReveal & { start: number }) | null = null
 let covered = false
+/** The skull's place on screen at the end of the camera's turn (searchlights.tsx), in CSS px: centre and half sizes. null = no gap. */
+let hole: { x: number; y: number; rx: number; ry: number } | null = null
+/** The gap is a little larger than the skull, with an uneven edge, so the dots stop around it rather than at a box. */
+const HOLE_MARGIN = 1.01
 let loop = 0
 let drawn = ""
 /** Each dot: centre x and y in final-frame CSS px, and its reveal rank (0..1), or -1 outside the frame. */
@@ -112,7 +116,7 @@ function render() {
 
   const fieldKey = build(width, height)
   const view = mode === "sky" && pose ? pose : null
-  const state = [fieldKey, dpr, s.projectionDotColor, s.projectionDotOpacity, s.gridOpacityVariation, mode, reveal?.direction, switched,
+  const state = [fieldKey, dpr, hole && [hole.x, hole.y, hole.rx, hole.ry].map(Math.round).join(":"), s.projectionDotColor, s.projectionDotOpacity, s.gridOpacityVariation, mode, reveal?.direction, switched,
     view && [...view.lens, view.frame.left, view.frame.top, view.frame.width, view.frame.height, ...Array.from(view.turn)].map(value => value.toFixed(6))].join()
   element.style.zIndex = mode === "reveal" ? Z_REVEAL : Z_SKY
   if (state === drawn) return
@@ -129,8 +133,16 @@ function render() {
   // Every dot covers whole device pixels, moving or still, so it never changes sharpness or brightness.
   const side = Math.max(1, Math.round(size * dpr))
   const r = view?.turn
+  // The skull sits at the centre of the final frame: no dots there (an oval around it, in final-frame px).
+  const holeRx = hole ? hole.rx * HOLE_MARGIN : 0, holeRy = hole ? hole.ry * HOLE_MARGIN : 0
+  const holeX = hole?.x ?? 0, holeY = hole?.y ?? 0
   for (let i = 0; i < dots.length; i += 3) {
     let screenX = dots[i], screenY = dots[i + 1]
+    if (hole) {
+      const u = (screenX - holeX) / holeRx, v = (screenY - holeY) / holeRy
+      // A slightly ragged edge: each dot gets its own small offset on the oval.
+      if (u * u + v * v < 1 + 0.18 * (mix((i / 3) ^ 0x2c1b3c6d) - 0.5)) continue
+    }
     if (mode === "reveal" && reveal) {
       const rank = dots[i + 2]
       if (rank < 0) continue
@@ -159,6 +171,13 @@ function render() {
   }
   if (paths) paths.forEach((path, bin) => { ctx.globalAlpha = s.projectionDotOpacity * (1 - s.gridOpacityVariation * (bin + 0.5) / 16); ctx.fill(path) })
   else ctx.fill()
+}
+
+/** Called by the searchlight: where the skull is, so the dots leave room for it. */
+export function setSkyHole(next: { x: number; y: number; rx: number; ry: number } | null) {
+  if (next && hole && Math.abs(next.x - hole.x) + Math.abs(next.y - hole.y) + Math.abs(next.rx - hole.rx) + Math.abs(next.ry - hole.ry) < 0.5) return
+  hole = next
+  drawn = ""
 }
 
 /** Called by the sky once per frame, after the camera is posed. null = the camera is not heading to the sky. */

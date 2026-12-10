@@ -7,7 +7,7 @@ import { useGradientSettings, type GradientSettings } from "./gradient-settings"
 import { MeshGradient } from "./highlight-gradient"
 import { aboutVideoGridWidth, dotTile } from "./dot-grid"
 import { openProject, projectHref } from "./project-link"
-import RevealText from "./reveal-text"
+import RevealText, { HOVER_REVEAL } from "./reveal-text"
 import { createScrollTextReveal } from "./layer-reveal"
 
 export type FeaturedProject = {
@@ -149,8 +149,6 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
  * browser zoom or display scaling: a fractional CSS tile is what made the first dots turn uneven. Cells come from the card width, not from a fixed px.
  */
 
-/** The label's reveal when a card is hovered: the ASCII phase (hidden → random symbol → letter), quick enough for a hover. */
-const HOVER_REVEAL = { duration: 700, steps: 14, scramble: 360, cycle: 88, charset: "symbols" } as const
 
 /**
  * About, fourth frame (Figma 163:2614): "FEATURED PROJECTS" across the full width, then two project cards. One screen tall.
@@ -378,8 +376,9 @@ function DotCanvas({ replay, mode, seed = 0 }: { replay: number; mode: "strip" |
       // Square cells: the strip is 5 rows tall, a separator is one cell wide.
       // The same vertical pitch as the footer grid: half a layout row (--dot-h / 2), so every grid on the site has the same dots.
       const columnPitch = Math.max(2, aboutVideoGridWidth() / aboutDotColumns), pitch = columnPitch * aboutDotRatio
-      const rows = Math.max(1, Math.ceil(h / pitch))
-      const cols = mode === "strip" ? Math.max(1, Math.ceil(w / columnPitch)) : 1
+      const horizontalRule = mode === "rule" && w > h
+      const rows = horizontalRule ? 1 : Math.max(1, Math.ceil(h / pitch))
+      const cols = mode === "strip" || horizontalRule ? Math.max(1, Math.ceil(w / columnPitch)) : 1
       const count = rows * cols
       // Stable shuffled rank of every dot.
       const order = Array.from({ length: count }, (_, i) => i)
@@ -401,7 +400,9 @@ function DotCanvas({ replay, mode, seed = 0 }: { replay: number; mode: "strip" |
         const value = Math.sin(col * 91.7 + row * 247.3 + 19) * 43758.5453
         // Detail separators must stay complete: randomness is only for the decorative hover field.
         ctx.globalAlpha = mode === "rule" ? aboutGridOpacity : aboutGridOpacity * (1 - gridOpacityVariation * (value - Math.floor(value)))
-        ctx.fillRect(Math.round((mode === "rule" ? w / 2 : (col + 0.5) * columnPitch) * dpr - side / 2), Math.round((row + 0.5) * pitch * dpr - side / 2), side, side)
+        const x = mode === "rule" && !horizontalRule ? w / 2 : (col + 0.5) * columnPitch
+        const y = horizontalRule ? h / 2 : (row + 0.5) * pitch
+        ctx.fillRect(Math.round(x * dpr - side / 2), Math.round(y * dpr - side / 2), side, side)
       }
       if (elapsed < total) raf = requestAnimationFrame(draw)
     }
@@ -414,6 +415,6 @@ function DotCanvas({ replay, mode, seed = 0 }: { replay: number; mode: "strip" |
 }
 
 /** The dotted separator between the metadata columns: one column of the same dots, same reveal. */
-function MetadataRule({ replay, seed }: { replay: number; seed: number }) {
+export function MetadataRule({ replay, seed }: { replay: number; seed: number }) {
   return <span className="featured-meta-rule" aria-hidden="true"><DotCanvas replay={replay} mode="rule" seed={seed} /></span>
 }
