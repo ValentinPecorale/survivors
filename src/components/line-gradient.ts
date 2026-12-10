@@ -61,7 +61,7 @@ void main() {
   color+=vec3(smoothstep(0.,1.,luma));
   vec3 rgb=clamp(encode(color),0.,1.);
   float a=smoothstep(cutoff,min(1.,cutoff+.47),dot(rgb,vec3(.2126,.7152,.0722)));
-  gl_FragColor=vec4(vec3(a),a);
+  gl_FragColor=vec4(vec3(31.0/255.0)*a,a);
 }`
 
 const rgb = (hex: string) => [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255)

@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><script>
+const allowed = 'http://localhost:3003';
+const key = 'survivors:gradient-settings:v2';
+const fields = ['projectionColumns', 'projectionDotSize', 'projectionDotDensity', 'projectionDotColor', 'projectionDotOpacity'];
+addEventListener('message', event => {
+  if (event.origin !== allowed || event.source !== parent) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    if (event.data?.type === 'read') parent.postMessage({ type: 'settings', values: saved }, allowed);
+    if (event.data?.type === 'save') {
+      for (const field of fields) if (Object.hasOwn(event.data.values || {}, field)) saved[field] = event.data.values[field];
+      localStorage.setItem(key, JSON.stringify(saved));
+      localStorage.setItem('survivors:projection-columns-default-138:v1', '1');
+      parent.postMessage({ type: 'saved' }, allowed);
+    }
+  } catch { parent.postMessage({ type: 'error' }, allowed); }
+});
+parent.postMessage({ type: 'ready' }, allowed);
+</script>

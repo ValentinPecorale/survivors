@@ -1,47 +1,55 @@
-import { HighlightFrame } from "./highlight-gradient"
-import RevealText from "./reveal-text"
-import { AboutWho } from "./about-who"
-import { LogoMarquee } from "./logo-marquee"
-import { FeaturedProjects } from "./featured-projects"
+import { PageIntro } from "./page-intro"
+import { AboutTraits } from "./about-traits"
+import { ServicesGrid } from "./services-grid"
+import { ServiceDetail } from "./service-detail"
+import { ProjectPage } from "./project-page"
+import { FeaturedProjectsPreview } from "./featured-projects"
+import { WorkShowcase } from "./work-showcase"
+import { SiteFooter } from "./site-footer"
 import { SHORTCUT_KEYS } from "./shortcuts"
 import about from "@/content/sections/about.json"
-import services from "@/content/sections/services.json"
-import work from "@/content/sections/work.json"
 
-const content = { about, services, work }
+/** Each destination has its own card and route. */
+export const sections: readonly { id: SectionId; title: string }[] = [
+  { id: "about", title: "The studio" },
+  { id: "services", title: "Services" },
+  { id: "work", title: "Work" },
+  // One page per service, at /services/<slug>.
+  ...about.services.map(service => ({ id: `services/${service.slug}` as const, title: service.title })),
+  // And one per project that has a slug, at /work/<slug>.
+  ...about.projects.flatMap(project => ("slug" in project && project.slug ? [{ id: `work/${project.slug}` as const, title: project.title }] : [])),
+]
 
-export const sections = [
-  { id: "about", label: "About", key: SHORTCUT_KEYS[1], title: "The studio" },
-  { id: "services", label: "Services", key: SHORTCUT_KEYS[2], title: "Our services" },
-  { id: "work", label: "Work", key: SHORTCUT_KEYS[3], title: "Selected work" },
-] as const
-
-export type SectionId = (typeof sections)[number]["id"]
+export type SectionId = "about" | "services" | "work" | `services/${string}` | `work/${string}`
 export const sectionFromPath = (path: string) => sections.find(s => `/${s.id}` === path)?.id
+
+/** Navbar buttons open their own section, rather than anchors in a shared card. */
+export const navItems = [
+  { id: "about", label: "About", key: SHORTCUT_KEYS[1], card: "about", anchor: undefined },
+  { id: "services", label: "Services", key: SHORTCUT_KEYS[2], card: "services", anchor: undefined },
+  { id: "work", label: "Work", key: SHORTCUT_KEYS[3], card: "work", anchor: undefined },
+] as const satisfies readonly { id: string; label: string; key: string; card: SectionId; anchor?: string }[]
+
+/** The Work page's filters, in the design's order. Each matches the projects whose services contain its service's tag. */
+const WORK_FILTERS = ([["branding", "branding"], ["ai-photo-studio", "ai photo studio"], ["websites-automations", "websites"], ["interior-design", "interior design"]] as const)
+  .flatMap(([slug, label]) => { const service = about.services.find(item => item.slug === slug); return service ? [{ label, tag: service.projectTag }] : [] })
 
 /** Shared by the route pages and the cards retained during an outgoing slide. */
 export function SectionContent({ id }: { id: SectionId }) {
-  const entry = content[id]
-  // A section is one tall card: frames stack vertically and the card scrolls through them (see navbar.tsx cardCanScroll).
+  const service = about.services.find(item => id === `services/${item.slug}`)
+  const project = about.projects.find(item => "slug" in item && item.slug && id === `work/${item.slug}`)
   return <>
-    {!("whatText" in entry) && <section className={`section-intro section-intro--${id}`} aria-label={`${id} introduction`}>
-      <h1>{entry.heading}</h1>
-      <div className="section-intro-text"><RevealText text={entry.text} trigger="inView" />{/* 2-column grid: text lives in column 1, column 2 stays empty (Figma 15:146) */}</div>
-    </section>}
-    {"words" in entry && entry.words.length > 0 && <HighlightFrame id={id} words={entry.words} label={"whatLabel" in entry ? entry.whatLabel : undefined} text={"whatText" in entry ? entry.whatText : undefined} heading={"whatText" in entry ? entry.heading : undefined} intro={"whatText" in entry ? entry.text : undefined} />}
-    {"logos" in entry && <LogoMarquee logos={entry.logos} label={"logosLabel" in entry ? entry.logosLabel : undefined} />}
-    {"whoText" in entry && <AboutWho label={entry.whoLabel} text={entry.whoText} tag={entry.whoTag} />}
-    {"projects" in entry && <FeaturedProjects projects={entry.projects} />}
-    {/* Hidden for now: the skull "clients" frame (<SkullFrame id={id} clients={entry.clients} />) and the footer (<SectionFooter />). Components and content are untouched. */}
-    {id !== "about" && ["Space for ideas", "A closer look", "More to come"].map((heading, index) => (
-      <section className="scroll-placeholder" key={heading} aria-label={`${id} placeholder ${index + 1}`}>
-        <div className="scroll-placeholder-meta"><span>{id}</span><span>Placeholder · 0{index + 1} / 03</span></div>
-        <h2>{heading}.</h2>
-        <div className="scroll-placeholder-footer">
-          <p>Room for the next part of our story.</p>
-          <span>{index < 2 ? "Keep scrolling ↓" : "End of this page"}</span>
-        </div>
-      </section>
-    ))}
+    {project && <ProjectPage project={project} />}
+    {service && <ServiceDetail service={service} projects={about.projects} />}
+    {/* Every page opens on the same screen: its H1 on the interactive gradient (page-intro.tsx). */}
+    {id === "about" && <PageIntro label="About introduction" text={about.whoText} />}
+    {id === "work" && <PageIntro label="Work introduction" text={about.workText} />}
+    {id === "services" && <>
+      <PageIntro label="Services introduction" text={about.text} />
+      <ServicesGrid services={about.services} />
+    </>}
+    {id === "about" && <><AboutTraits traits={about.traits} finalVideo={about.finalVideo} /><section className="about-featured" aria-label={about.projectsTitle}><FeaturedProjectsPreview projects={about.projects} title={about.projectsTitle} /></section></>}
+    {id === "work" && <WorkShowcase projects={about.projects} title={about.projectsTitle} filters={WORK_FILTERS} />}
+    <SiteFooter />
   </>
 }

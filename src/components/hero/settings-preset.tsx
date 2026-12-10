@@ -3,7 +3,7 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react"
 import { defaultAscii, defaultModel, defaultText, type AsciiSettings, type ModelSettings } from "./live-settings"
 
-const STORAGE_KEY = "survivors:default-settings:v2"
+const STORAGE_KEY = "survivors:default-settings:v3"
 
 type SavedSettings = { ascii: AsciiSettings; model: ModelSettings }
 
@@ -37,6 +37,22 @@ function readDefaultSettings(): SavedSettings | null {
     // Introduce the requested 0.20 resting white point to presets saved before hover existed.
     if (saved.ascii.hoverEnabled === undefined) ascii.signalWhitePoint = 0.2
     const model = mergeSettings(defaultModel, saved.model)
+    // Apply the approved beam density once to older saved presets, preserving other controls.
+    const migrateBeam = saved.model.beamPresetVersion !== defaultModel.beamPresetVersion
+    if (migrateBeam) {
+      model.searchlightDensity = defaultModel.searchlightDensity
+      model.beamPresetVersion = defaultModel.beamPresetVersion
+    }
+    // Apply the approved lever settings once to older saved presets: everything to a preset from before them, and only the
+    // light's new timing to one that already had them, so its saved lever sound is left alone.
+    if (saved.model.leverPresetVersion !== defaultModel.leverPresetVersion) {
+      if (saved.model.leverPresetVersion === undefined) {
+        const { leverSound, leverVolume, leverSoundDelay, leverSoundSpeed } = defaultModel
+        Object.assign(model, { leverSound, leverVolume, leverSoundDelay, leverSoundSpeed })
+      }
+      const { leverPresetVersion, leverLightDelay, leverLightOff } = defaultModel
+      Object.assign(model, { leverPresetVersion, leverLightDelay, leverLightOff })
+    }
     if (saved.model.audioPresetVersion !== 1) { model.ambientSound = true; model.audioPresetVersion = 1 }
     // Older presets had a single fixed column count; preserve that look.
     if (saved.model.textAsciiEndColumns === undefined) model.textAsciiEndColumns = model.textAsciiColumns
@@ -50,6 +66,7 @@ function readDefaultSettings(): SavedSettings | null {
         textAsciiBlackPoint: defaultText.textAsciiBlackPoint, textAsciiWhitePoint: defaultText.textAsciiWhitePoint,
       })
     }
+    if (migrateBeam) saveDefaultSettings(ascii, model)
     return { ascii, model }
   } catch { return null }
 }

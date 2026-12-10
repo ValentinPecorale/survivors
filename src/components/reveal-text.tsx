@@ -14,7 +14,15 @@
  *   <RevealText text="..." trigger="inView" unit="char" steps={30} />
  */
 
-import { Fragment, useEffect, useRef, type CSSProperties, type ElementType } from "react";
+import { createContext, Fragment, useContext, useEffect, useRef, type CSSProperties, type ElementType, type ReactNode } from "react";
+
+const StaticSectionText = createContext(false);
+/** Section transitions reveal the text themselves, so skip the older word animation there. */
+export function StaticSectionTextProvider({ children }: { children: ReactNode }) {
+  return <StaticSectionText.Provider value>{children}</StaticSectionText.Provider>;
+}
+
+export const HOVER_REVEAL = { duration: 700, steps: 14, scramble: 360, cycle: 88, charset: "symbols" } as const
 
 export type Unit = "word" | "block" | "char";
 
@@ -217,6 +225,7 @@ export default function RevealText({
   ...overrides
 }: RevealTextProps) {
   const Tag: ElementType = as ?? "p";
+  const staticSection = useContext(StaticSectionText);
   const ref = useRef<HTMLElement>(null);
   const onDoneRef = useRef(onDone);
   useEffect(() => {
@@ -230,6 +239,7 @@ export default function RevealText({
   const lines = text.split("\n").map((line) => line.split(/\s+/).filter(Boolean));
 
   useEffect(() => {
+    if (staticSection) return;
     const root = ref.current;
     if (!root) return;
     const settings = JSON.parse(cfgKey) as Settings;
@@ -240,7 +250,7 @@ export default function RevealText({
 
     if (trigger === "inView") {
       // Inside a stacked page card ("layer"): wait until the card has finished sliding in and fills the viewport,
-      // then start once the text itself is on screen. A card still sliding in from the right does not count.
+      // then start once the text itself is on screen. A card still sliding up from below does not count.
       const card = root.closest<HTMLElement>(".site-card");
       let cardIo: IntersectionObserver | undefined;
       let io: IntersectionObserver | undefined;
@@ -276,7 +286,9 @@ export default function RevealText({
     }
     go();
     return () => stop();
-  }, [text, cfgKey, trigger, replayKey]);
+  }, [text, cfgKey, trigger, replayKey, staticSection]);
+
+  if (staticSection) return <Tag ref={ref} className={`rt${className ? " " + className : ""}`} style={style}>{text.split("\n").map((line, index) => <Fragment key={index}>{index > 0 && <br />}{line}</Fragment>)}</Tag>;
 
   return (
     <>
