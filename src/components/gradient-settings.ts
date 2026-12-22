@@ -43,6 +43,23 @@ export const defaultFooterLayout = withProjectDefaults("gradient", {
   // The animals crossing the dotted field (site-footer.tsx), 0..1 of each clip's brightness after its own lift:
   // darker than the black point shows no glyph; the white point is where the glyphs reach the densest one.
   ftRunBlack: 0, ftRunWhite: 1,
+  // The intro's three video slots (intro-dots.tsx), 0..1 of the clip's brightness: darker than the black point shows no
+  // glyph; the white point is where the glyphs reach the densest one.
+  introBlack: 0.08, introWhite: 1,
+  // 0..1: how much the intro slots' grid dots thin out from the centre toward the edges (0 = an even grid).
+  introFalloff: 0.1,
+  // The intro's three clips (Intro tab → Intro video sizes): width as a % of the column, height as a % of what the clip's own
+  // proportions give at that width (below 100 crops top and bottom).
+  introTigerWidth: 100, introTigerHeight: 100, introHawkWidth: 100, introHawkHeight: 84, introOrcaWidth: 100, introOrcaHeight: 100,
+  // The clip's own size inside its box, as a % (100 = it covers the box; the box stays).
+  introTigerZoom: 100, introHawkZoom: 100, introOrcaZoom: 100,
+  // Where the clip sits in its box, as a % (50 = centred): across, and down.
+  introTigerX: 50, introTigerY: 50, introHawkX: 50, introHawkY: 56, introOrcaX: 50, introOrcaY: 50,
+  // The testimonial portrait (a picture of dots, drawn by intro-dots.tsx like the slots): black and white points as above,
+  // then what a picture needs: gain (× its brightness), lift (the exponent on its midtones: 1 = none, 0.5 = square root,
+  // lower = brighter), reference (the % of its brightest cells counted as full brightness), which part of the picture shows
+  // (0 = top, 1 = bottom of what is cropped) and the grid's centre falloff.
+  portraitBlack: 0, portraitWhite: 1, portraitGain: 1.3, portraitLift: 0.5, portraitReference: 1, portraitFocus: 0.16, portraitFalloff: 0.1, contactHoverVolume: 0.5, portraitZoom: 100, portraitColor: "#ffffff", portraitOpacity: 1, portraitImage: "",
   ftKnock: 8,           // px of clear space between a text (or icon) and the dots
   ftRows: 3,            // dot rows per button / text row (page links, socials, place, copyright)
   ftCtaRows: 5,         // dot rows of the call to action ("Send a flare", 47/45 bold): the columns are this + 6 × ftRows + the spacer
@@ -72,7 +89,7 @@ export const defaultGradientSettings = withProjectDefaults("gradient", {
   textRevealUnit: "char" as "char" | "word" | "block",
   textRevealOrder: "random" as "random" | "linear",
   textRevealDuration: 0.45, // seconds from the first step to the last
-  textRevealLead: 0.5, // arriving on a page: the content starts this many seconds before the dot grid finishes
+  textRevealLead: 0.15, // page transitions: the dots start this long before the last content goes, and the content this long before the last dot goes
   textRevealSteps: 7,
   textRevealSkew: 1,
   textRevealSeed: 7,
@@ -91,10 +108,10 @@ export const defaultGradientSettings = withProjectDefaults("gradient", {
   aboutDotZoom: 1, // 1 = the video covers the box; below 1 shows more of the frame
   aboutDotFocusX: 50, // % : which part of a cropped frame is shown
   aboutDotFocusY: 50,
-  projectionHold: 1,
+  projectionHold: 0.25,
   projectionDotSize: 1,
   projectionDotRatio: 0.8,
-  projectionDotDuration: 1,
+  projectionDotDuration: 0.6,
   projectionDotSteps: 106,
   projectionDotDensity: 70,
   projectionDotSeed: 0,
@@ -438,6 +455,15 @@ export function loadGradientSettings() {
       srTiltYaw: num(s.srTiltYaw, d.srTiltYaw, 0, 45), srTiltPitch: num(s.srTiltPitch, d.srTiltPitch, 0, 30), srTiltDamping: num(s.srTiltDamping, d.srTiltDamping, 1, 20),
       ftDots: typeof s.ftDots === "boolean" ? s.ftDots : d.ftDots,
       ftRunBlack: num(s.ftRunBlack, d.ftRunBlack, 0, 0.95), ftRunWhite: num(s.ftRunWhite, d.ftRunWhite, 0.05, 1),
+      introBlack: num(s.introBlack, d.introBlack, 0, 0.95), introWhite: num(s.introWhite, d.introWhite, 0.05, 1),
+      introFalloff: num(s.introFalloff, d.introFalloff, 0, 1),
+      introTigerWidth: num(s.introTigerWidth, d.introTigerWidth, 20, 100), introTigerHeight: num(s.introTigerHeight, d.introTigerHeight, 20, 150),
+      introHawkWidth: num(s.introHawkWidth, d.introHawkWidth, 20, 100), introHawkHeight: num(s.introHawkHeight, d.introHawkHeight, 20, 150),
+      introOrcaWidth: num(s.introOrcaWidth, d.introOrcaWidth, 20, 100), introOrcaHeight: num(s.introOrcaHeight, d.introOrcaHeight, 20, 150),
+      introTigerZoom: num(s.introTigerZoom, d.introTigerZoom, 30, 300), introHawkZoom: num(s.introHawkZoom, d.introHawkZoom, 30, 300), introOrcaZoom: num(s.introOrcaZoom, d.introOrcaZoom, 30, 300),
+      introTigerX: num(s.introTigerX, d.introTigerX, -100, 200), introTigerY: num(s.introTigerY, d.introTigerY, -100, 200), introHawkX: num(s.introHawkX, d.introHawkX, -100, 200), introHawkY: num(s.introHawkY, d.introHawkY, -100, 200), introOrcaX: num(s.introOrcaX, d.introOrcaX, -100, 200), introOrcaY: num(s.introOrcaY, d.introOrcaY, -100, 200),
+      portraitBlack: num(s.portraitBlack, d.portraitBlack, 0, 0.95), portraitWhite: num(s.portraitWhite, d.portraitWhite, 0.05, 1), portraitGain: num(s.portraitGain, d.portraitGain, 0.2, 5),
+      portraitLift: num(s.portraitLift, d.portraitLift, 0.2, 1), portraitReference: num(s.portraitReference, d.portraitReference, 0.1, 30), portraitFocus: num(s.portraitFocus, d.portraitFocus, 0, 1), portraitFalloff: num(s.portraitFalloff, d.portraitFalloff, 0, 1), contactHoverVolume: num(s.contactHoverVolume, d.contactHoverVolume, 0, 1), portraitZoom: num(s.portraitZoom, d.portraitZoom, 50, 300), portraitColor: hex(s.portraitColor, d.portraitColor), portraitOpacity: num(s.portraitOpacity, d.portraitOpacity, 0, 1), portraitImage: typeof s.portraitImage === "string" && /^\/[\w\-./]{1,160}$/.test(s.portraitImage) && !s.portraitImage.includes("..") ? s.portraitImage : "",
       ftDotsColor: hex(s.ftDotsColor, d.ftDotsColor), ftDotsOpacity: num(s.ftDotsOpacity, d.ftDotsOpacity, 0, 1), ftDotsSize: num(s.ftDotsSize, d.ftDotsSize, 0.5, 6),
       ftKnock: num(s.ftKnock, d.ftKnock, 0, 32), ftRows: Math.round(num(s.ftRows, d.ftRows, 1, 6)), ftCtaRows: Math.round(num(s.ftCtaRows, d.ftCtaRows, 1, 10)), ftCtaSize: num(s.ftCtaSize, d.ftCtaSize, 16, 90), ftCtaLine: num(s.ftCtaLine, d.ftCtaLine, 16, 100), ftSpacer: Math.round(num(s.ftSpacer, d.ftSpacer, 0, 6)), ftIconGap: num(s.ftIconGap, d.ftIconGap, 0, 48),
       ftTextSize: num(s.ftTextSize, d.ftTextSize, 16, 90), ftTextLine: num(s.ftTextLine, d.ftTextLine, 16, 100),

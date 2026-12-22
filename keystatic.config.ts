@@ -35,7 +35,16 @@ export default config({
         parts: fields.array(fields.text({ label: 'Part', multiline: true }), { label: 'Own page · parts (a bulleted list)', itemLabel: props => props.value }),
         closing: fields.text({ label: 'Own page · closing paragraph', multiline: true }),
         website: fields.text({ label: 'Own page · live site', description: 'https://… Empty hides the Link line.' }),
-        gallery: fields.array(fields.text({ label: 'Picture or video path' }), { label: 'Own page · gallery', description: 'Laid out one wide, then two tall, in turn. A .webm or .mp4 plays as video. An empty entry holds a place.', itemLabel: props => props.value || '(placeholder)' }),
+        gallery: fields.array(fields.text({ label: 'Picture or video path' }), { label: 'Own page · gallery', description: 'Laid out one wide, then two tall, in turn. A .webm or .mp4 plays as video. After the path: #contain shows it whole on white (for work drawn on a white page), #x=30 puts the crop 30% from the left. An empty entry holds a place.', itemLabel: props => props.value || '(placeholder)' }),
+        art: fields.text({ label: 'Own page · panel graphic', description: 'The picture in the dot panel (a transparent webp or png). With a model below it is the poster: shown on phones and while the model loads, so render it from the model. Empty shows none.' }),
+        model: fields.text({ label: 'Own page · panel 3D model', description: 'A .glb under /public, e.g. /models/eagle.glb. Drawn live over the picture on desktop. Empty = the picture only.' }),
+        modelClip: fields.text({ label: 'Own page · panel 3D model · animation clip', description: 'The clip to loop, by its name in the file (e.g. WS_Swim_Cruise_Loop). Empty = the first one.' }),
+        testimonial: fields.object({
+          quote: fields.array(fields.text({ label: 'Line' }), { label: 'Quote, one entry per line (each sits on its own band)', itemLabel: props => props.value || '(empty)' }),
+          name: fields.text({ label: 'Name' }),
+          role: fields.text({ label: 'Role' }),
+          portrait: fields.text({ label: 'Portrait', description: 'A picture under /public, e.g. /images/la-posada/portrait.png.' }),
+        }, { label: 'Own page · testimonial (under the project)' }),
       }), {
         label: 'Featured projects',
         description: 'The project cards under the FEATURED PROJECTS title, in this order. Two show at a time: scrolling brings the next pair in from the bottom. Leave Image empty for a placeholder block.',

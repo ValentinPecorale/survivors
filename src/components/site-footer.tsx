@@ -1,9 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { useDotGrid } from "./dot-grid"
 import { DotVideo } from "./dot-video"
+import { scrollBoost } from "./scroll-boost"
 import { useGradientSettings } from "./gradient-settings"
 import RevealText from "./reveal-text"
 import { FooterDuty } from "./footer-duty"
@@ -127,20 +128,11 @@ export function SiteFooter() {
   useFillReveal(fill)
   // The animals run only while the field is on screen; off it, the clip holds its frame.
   const [fillVisible, setFillVisible] = useState(false)
-  // Which animal: the crossing number on the same clock dot-video.tsx moves them by, so each swap lands between crossings.
+  // Which animal: the next one enters as soon as the last has left on the right (dot-video.tsx onCross), so a faster
+  // crossing (scrolling speeds them up, scroll-boost.ts) simply brings the next animal sooner.
   const [runner, setRunner] = useState(0)
   const settings = useGradientSettings()
-  useEffect(() => {
-    if (!fillVisible) return
-    let timer = 0
-    const next = () => {
-      const crossing = performance.now() / 1000 / RUN_SECONDS
-      setRunner(Math.floor(crossing) % RUNNERS.length)
-      timer = window.setTimeout(next, (Math.ceil(crossing + 1e-6) - crossing) * RUN_SECONDS * 1000 + 5)
-    }
-    next()
-    return () => window.clearTimeout(timer)
-  }, [fillVisible])
+  const nextRunner = useCallback(() => setRunner(current => (current + 1) % RUNNERS.length), [])
   useEffect(() => {
     const el = fill.current
     if (!el) return
@@ -161,7 +153,7 @@ export function SiteFooter() {
       <div className="sf-intro">
         <RevealText as="p" className="sf-statement" text={footer.text} trigger="inView" />
         {/* The animals as glyphs (dot-video.tsx), one per cell of the field's own grey grid, crossing left to right. */}
-        <div ref={fill} className="sf-fill sf-fill-video"><DotVideo src={RUNNERS[runner].src} label={`Running ${RUNNERS[runner].label}, animated dot illustration`} running={fillVisible} fit="contain" gain={RUNNERS[runner].gain} onPageGrid travel={RUN_SECONDS} levels={{ black: settings.ftRunBlack, white: settings.ftRunWhite }} /></div>
+        <div ref={fill} className="sf-fill sf-fill-video"><DotVideo src={RUNNERS[runner].src} label={`Running ${RUNNERS[runner].label}, animated dot illustration`} running={fillVisible} fit="contain" gain={RUNNERS[runner].gain} onPageGrid travel={RUN_SECONDS} speed={scrollBoost} onCross={nextRunner} levels={{ black: settings.ftRunBlack, white: settings.ftRunWhite }} /></div>
       </div>
     </div>
     <div className="sf-body">
