@@ -34,7 +34,7 @@ body {
   font-size: 11px;
 }
 .properties-panel {
-  width: 268px;
+  width: 460px;
   max-height: calc(100svh - 96px);
   display: flex;
   flex-direction: column;
@@ -115,7 +115,7 @@ body {
 @keyframes properties-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 600px) {
   .properties-panel, .properties-launcher { top: 68px; right: 12px; }
-  .properties-panel { width: min(268px, calc(100vw - 24px)); max-height: min(70svh, 640px); }
+  .properties-panel { width: min(460px, calc(100vw - 24px)); max-height: min(70svh, 640px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .properties-panel { animation: none; }
@@ -126,7 +126,8 @@ body {
 .properties-preset button:hover { background: #353537; }
 .properties-preset [role="status"] { color: #999996; font-size: 9px; }
 
-/* Site navigation (Figma 641:1323): logo left, section links in the middle, Contact right, 24px all round and a 1px #414141 rule under it. Sits above the card (z 15) and the properties panel (z 10). */
+/* Site navigation (Figma 1:110): logo left, section links and the sound toggle in the middle, Contact with its skull right;
+   16 / 24 in, a 1px #1f1f1f rule under it. Sits above the card (z 15) and the properties panel (z 10). */
 .site-nav {
   position: fixed;
   inset: 0 auto auto 0;
@@ -137,8 +138,8 @@ body {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 16px;
-  padding: 24px;
-  border-bottom: 1px solid var(--divider-color);
+  padding: 16px 24px;
+  border-bottom: 1px solid #1f1f1f;
   background: #0a0a0a;
   color: #fff;
   font-family: var(--font-space-grotesk), sans-serif;
@@ -152,12 +153,69 @@ body {
 .site-nav :is(ul, .site-nav-end) button kbd { font: inherit; font-size: 11px; letter-spacing: 0.3em; color: #8e8e8e; }
 /* Enlarge the hit area without enlarging the reference's compact highlight. */
 .site-nav :is(ul, .site-nav-end) button::before { content: ""; position: absolute; inset: -12px 0; }
-.site-nav :is(ul, .site-nav-end) button:is(:focus-visible, :active), .site-nav .site-nav-end .site-nav-contact { background: #fff; color: #0a0a0a; }
-.site-nav :is(ul, .site-nav-end) button:is(:focus-visible, :active) kbd, .site-nav .site-nav-end .site-nav-contact kbd { color: inherit; }
+/* The current section's button (aria-current, navbar.tsx) holds the hover look, however the page got there. */
+.site-nav :is(ul, .site-nav-end) button:is(:focus-visible, :active, [aria-current]) { background: #fff; color: #0a0a0a; }
+.site-nav :is(ul, .site-nav-end) button:is(:focus-visible, :active, [aria-current]) kbd { color: inherit; }
 .site-nav button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 @media (hover: hover) {
   .site-nav :is(ul, .site-nav-end) button:hover { background: #fff; color: #0a0a0a; }
   .site-nav :is(ul, .site-nav-end) button:hover kbd { color: inherit; }
+}
+/* Contact (Figma 747:1562 / 758:1342): the word and its key [␣] at rest. */
+.site-nav .site-nav-end .site-nav-contact { position: relative; }
+.site-nav-contact-rest { display: flex; align-items: center; gap: 8px; }
+/* Hovered or focused (data-alert, navbar.tsx): no box of its own; a white 108 × 19 alarm sits centred over it instead,
+   skull ! skull ! skull ! skull, 4 apart: each skull an 11.5 × 15 slot of the tilt loop, each "!" on a black tag. */
+.site-nav .site-nav-end .site-nav-contact[data-alert] { background: none; color: inherit; }
+.site-nav-contact[data-alert] .site-nav-contact-rest { visibility: hidden; }
+.site-nav-alert { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: none; align-items: center; justify-content: center; gap: 4px; width: 108px; height: 19px; padding: 2px 0; background: #fff; pointer-events: none; }
+.site-nav-contact[data-alert] .site-nav-alert { display: flex; }
+.site-nav-alert-skull { flex: none; width: 11.47px; height: 15px; background: #000; overflow: hidden; }
+.site-nav-alert-skull video { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.site-nav-alert-bang { flex: none; display: flex; align-items: center; justify-content: center; width: 8px; height: 15px; padding: 0 2px; background: #0a0a0a; color: #fff; font: 400 12px / 1 var(--font-space-grotesk), sans-serif; letter-spacing: 0; }
+/* The "!" tilt with the skulls: snapped poses on the loop's cadence (12 a second, all the time, a 3 s cycle). Each one is
+   a few frames out of step with the last, so the row does not move as one block. */
+.site-nav-contact[data-alert] .site-nav-alert-bang { animation: contact-alert-tilt 3s step-end infinite; }
+.site-nav-contact[data-alert] .site-nav-alert-bang:nth-child(4) { animation-delay: -0.17s; }
+.site-nav-contact[data-alert] .site-nav-alert-bang:nth-child(6) { animation-delay: -0.08s; }
+@media (prefers-reduced-motion: reduce) { .site-nav-contact[data-alert] .site-nav-alert-bang { animation: none; } }
+@keyframes contact-alert-tilt {
+  0.00% { transform: rotate(-4.0deg); }
+  2.78% { transform: rotate(7.1deg); }
+  5.56% { transform: rotate(-6.2deg); }
+  8.33% { transform: rotate(4.3deg); }
+  11.11% { transform: rotate(-10.0deg); }
+  13.89% { transform: rotate(6.9deg); }
+  16.67% { transform: rotate(-7.6deg); }
+  19.44% { transform: rotate(7.3deg); }
+  22.22% { transform: rotate(-7.3deg); }
+  25.00% { transform: rotate(6.0deg); }
+  27.78% { transform: rotate(-5.5deg); }
+  30.56% { transform: rotate(9.0deg); }
+  33.33% { transform: rotate(-5.0deg); }
+  36.11% { transform: rotate(6.7deg); }
+  38.89% { transform: rotate(-8.1deg); }
+  41.67% { transform: rotate(9.8deg); }
+  44.44% { transform: rotate(-6.7deg); }
+  47.22% { transform: rotate(4.6deg); }
+  50.00% { transform: rotate(-5.5deg); }
+  52.78% { transform: rotate(9.1deg); }
+  55.56% { transform: rotate(-8.1deg); }
+  58.33% { transform: rotate(7.9deg); }
+  61.11% { transform: rotate(-7.4deg); }
+  63.89% { transform: rotate(5.6deg); }
+  66.67% { transform: rotate(-6.2deg); }
+  69.44% { transform: rotate(9.6deg); }
+  72.22% { transform: rotate(-4.1deg); }
+  75.00% { transform: rotate(5.4deg); }
+  77.78% { transform: rotate(-8.0deg); }
+  80.56% { transform: rotate(9.0deg); }
+  83.33% { transform: rotate(-4.1deg); }
+  86.11% { transform: rotate(6.7deg); }
+  88.89% { transform: rotate(-10.2deg); }
+  91.67% { transform: rotate(7.7deg); }
+  94.44% { transform: rotate(-4.7deg); }
+  97.22% { transform: rotate(8.3deg); }
 }
 /* No room for one row: logo and Contact on top, the links centred under them. */
 @media (max-width: 900px) {
@@ -229,8 +287,17 @@ html.lever-hover body, html.lever-hover body canvas { cursor: pointer !important
 ::highlight(traits-scroll-hidden) { color: transparent; -webkit-text-fill-color: transparent; -webkit-text-stroke-color: transparent; text-shadow: none; text-decoration-color: transparent; }
 ::highlight(traits-heading-top-hidden), ::highlight(traits-heading-bottom-hidden) { color: transparent; -webkit-text-fill-color: transparent; -webkit-text-stroke-color: transparent; text-shadow: none; text-decoration-color: transparent; }
 ::highlight(work-details-hidden), ::highlight(work-name-hidden) { color: transparent; -webkit-text-fill-color: transparent; -webkit-text-stroke-color: transparent; text-shadow: none; text-decoration-color: transparent; }
-::highlight(contact-hidden), ::highlight(featured-meta-hover-hidden) { color: transparent; -webkit-text-fill-color: transparent; -webkit-text-stroke-color: transparent; text-shadow: none; text-decoration-color: transparent; }
+::highlight(page-exit-hidden), ::highlight(contact-hidden), ::highlight(featured-meta-hover-hidden) { color: transparent; -webkit-text-fill-color: transparent; -webkit-text-stroke-color: transparent; text-shadow: none; text-decoration-color: transparent; }
+/* Page transition (page-exit.ts): while the dots cover the swap, no page shows. */
+html.page-swapping main, html.page-swapping .project-detail { visibility: hidden; }
 [data-reveal-hidden] { visibility: hidden !important; }
+/* A box's own paint (layer-reveal.ts collectPaint): its fill, border, shadow, bullet and drawn pseudo-elements. */
+[data-reveal-paint-hidden] { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+[data-reveal-paint-hidden]::marker { color: transparent !important; }
+/* A gradient field's drawing (layer-reveal.ts SLOT): hidden, or uncovered through the cell mask, also once it mounts. */
+[data-reveal-slot-hidden] > canvas { visibility: hidden !important; }
+.feed-gradient > canvas { mask-image: var(--reveal-mask, none); mask-size: 100% 100%; }
+[data-reveal-paint-hidden]::before, [data-reveal-paint-hidden]::after { visibility: hidden !important; }
 .site-card-inner { width: 100%; }
 .scroll-placeholder { min-height: 100svh; padding: 95px var(--page-margin) 32px; display: grid; grid-template-columns: repeat(var(--page-columns), minmax(0, 1fr)); column-gap: var(--page-gutter); align-content: space-between; row-gap: 48px; background: #161616; border-top: 1px solid var(--divider-color); }
 .scroll-placeholder > * { grid-column: 1 / -1; }
@@ -380,7 +447,7 @@ html.lever-hover body, html.lever-hover body canvas { cursor: pointer !important
 .service-dots { display: block; background: var(--grey-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; }
 .service-back { display: flex; align-items: center; gap: 8px; height: 19px; color: #8e8e8e; font: 400 15px/normal var(--font-space-grotesk), sans-serif; letter-spacing: 0.3em; text-transform: uppercase; text-decoration: none; }
 .service-back:is(:hover, :focus-visible) { color: #fff; }
-.service-back-dots { position: relative; flex: 1; height: 13px; }
+.service-back-dots { position: relative; flex: 1; height: 13px; background-image: var(--btn-dots, var(--grey-dots, none)); }
 .service-back-dots::after { content: ""; position: absolute; inset: 0; background: var(--white-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; opacity: 0; transition: opacity 120ms linear; }
 .service-back:is(:hover, :focus-visible) .service-back-dots::after { opacity: 1; }
 /* A finger gets 44px without the line growing. */
@@ -1029,7 +1096,7 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 .footer-link-fill { flex: 1 0 auto; margin-block: var(--ft-row-gap, var(--ft-vertical-gap, 6.5px)); min-height: max(calc(1.5 * var(--dot-h, 12px)), calc(var(--ft-spacer, 1) * var(--dot-h, 12px))); background: var(--grey-dots, none) 0 0 / var(--footer-dot-pattern-w, var(--dot-w, 6px)) var(--footer-dot-pattern-h, calc(var(--dot-h, 12px) / 2)) repeat; }
 .footer-link-stack { display: flex; flex-direction: column; gap: var(--ft-row-gap, var(--ft-vertical-gap, 6.5px)); }
 .footer-link-row { display: flex; align-items: center; gap: 0; height: calc(1.5 * var(--dot-h, 12px)); }
-.footer-link-dots { flex: 1 1 0; min-width: 0; height: 100%; background: var(--grey-dots, none) 0 0 / var(--footer-dot-pattern-w, var(--dot-w, 6px)) var(--footer-dot-pattern-h, calc(var(--dot-h, 12px) / 2)) repeat; }
+.footer-link-dots { flex: 1 1 0; min-width: 0; height: 100%; background: var(--btn-dots, var(--grey-dots, none)) 0 0 / var(--footer-dot-pattern-w, var(--dot-w, 6px)) var(--footer-dot-pattern-h, calc(var(--dot-h, 12px) / 2)) repeat; }
 .footer-link-button { flex: none; display: flex; align-items: center; height: 100%; margin: 0; padding: 0 var(--ft-knock, 8px); }
 .footer-link-row > .footer-link-button:first-child { padding-left: 0; }
 .footer-link-row > .footer-social-button { padding-right: 0; color: var(--ft-small-color, #8e8e8e); }
@@ -1056,7 +1123,8 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
    line, 16 under the last; label, lines and button 16 apart. A blank
    is its own text width plus 8 each side, with a 4.2 underline, the whole blank at 36% (its placeholder at 70% white in that). */
 .sky-contact-submit { font:400 15px/19px var(--font-space-grotesk),sans-serif; text-transform:uppercase; letter-spacing:.3em; padding:0 8px; border:0; border-radius:0; color:var(--contact-grey,#8E8E8E); background:var(--grey-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; cursor:pointer; }
-@media (hover:hover) { .sky-contact-submit:enabled:hover { color:#0a0a0a; background:#fff; } }
+/* Form complete: the white version, dark text on a solid white box, hovered or not. */
+.sky-contact-submit:enabled { color:#0a0a0a; background:#fff; }
 .sky-contact-submit-wrap { display:inline-flex; }
 .sky-contact-submit-wrap:has(:disabled) { cursor:not-allowed; }
 /* Regular state (not hovering, ready or not), Figma 676:2064: #8E8E8E text over the shared dots pattern. Hover (ready only) swaps to white. */
@@ -1122,10 +1190,14 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 .feed-title-text { display: inline-block; filter: url(#feed-inner-shadow); }
 .feed-filter-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .feed-intro .feed-title canvas { inset: 2px 0 2px 2px; width: calc(100% - 2px); height: calc(100% - 4px); }
-.feed-intro-art { flex: none; margin-top: clamp(40px, 5.8333vw, 112px); height: clamp(320px, 46.875vw, 900px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.feed-intro-column { display: flex; align-items: flex-end; min-height: 0; }
+.feed-intro-art { flex: none; padding: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; }
+.feed-intro-column { display: flex; align-items: flex-start; justify-content: center; min-height: 0; }
 /* Figma 580:2325: three 640 × 900 columns, the clip filling each. */
-.feed-intro-clip { height: 100%; }
+/* Each clip fills its column's width and keeps its own proportions: intro-dots.tsx sets the box's aspect ratio from the video. */
+.feed-intro-clip { width: 100%; aspect-ratio: 16 / 9; }
+.feed-intro-clip canvas { position: absolute; inset: 0; }
+/* Blank air below the videos, before the next section. */
+.feed-intro-end { flex: none; height: 74px; }
 
 
 /* Section heading — gradient cap over the title, gradient fill to the right, lead line, rule, 56 of air. */
@@ -1151,18 +1223,24 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 .feed-number { flex: none; align-self: flex-start; padding: 5px 8px; background: #fff; color: #0a0a0a; font-size: clamp(22px, 1.510417vw, 29px); line-height: calc(29.7 / 29); font-weight: 700; }
 
 /* Featured Work */
-.feed-work-controls { display: flex; align-items: center; gap: 20px; padding: 0 24px; margin-bottom: 16px; justify-content: space-between; color: #8e8e8e; font: 400 clamp(11px, .78125vw, 15px) var(--font-space-grotesk), sans-serif; letter-spacing: .3em; text-transform: uppercase; white-space: nowrap; }
+.feed-work-controls { display: flex; align-items: center; gap: 20px; padding: 0 24px; margin-bottom: 16px; justify-content: space-between; color: #8e8e8e; font: 400 15px var(--font-space-grotesk), sans-serif; letter-spacing: .3em; text-transform: uppercase; white-space: nowrap; }
 .feed-filters, .feed-views { display: flex; flex-wrap: wrap; align-items: center; }
 .feed-filters { gap: 0 24px; }
 .feed-views { gap: 20px; }
 .feed-filters > span, .feed-views > span { display: inline-flex; align-items: center; gap: 8px; height: 23px; cursor: pointer; }
 :is(.feed-filters, .feed-views) .work-dots { width: 10px; height: 12px; background-color: #8e8e8e; }
 /* Filter markers (Figma 635:3052): exactly 2 × 2 cells of the shared dot grid (dot-grid.ts). The rows / cards icons keep their own. */
-.feed-filters .work-dots { flex: none; width: calc(2 * var(--grey-dot-w, 6px)); height: calc(2 * var(--grey-dot-h, 6px)); background: var(--grey-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; }
-@media (hover: hover) { .feed-filters > span:hover .work-dots { background-image: var(--white-dots, none); } }
-.feed-rows-icon { width: 11px; height: 12px; background: linear-gradient(#8e8e8e 0 3px, transparent 3px 4.5px, #8e8e8e 4.5px 7.5px, transparent 7.5px 9px, #8e8e8e 9px); }
-/* Figma 590:1849: rows 16 apart, 56 of air under the last one. */
-.feed-projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 0 24px 16px; align-items: start; }
+.feed-filters .work-dots { flex: none; width: calc(2 * var(--grey-dot-w, 6px)); height: calc(2 * var(--grey-dot-h, 6px)); background: var(--btn-dots, var(--grey-dots, none)) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; }
+/* Hovered, a filter or a view button turns white all over: its text and its marker (the filters' dots, the views' square). */
+@media (hover: hover) {
+  .feed-filters > span:hover .work-dots { background-image: var(--white-dots, none); }
+  .feed-views > span:hover .work-dots { background-color: #fff; }
+  .feed-views > span:hover .feed-rows-icon { --line: #fff; }
+  .feed-filters > span:hover, .feed-views > span:hover { color: #fff; }
+}
+.feed-rows-icon { --line: #8e8e8e; width: 11px; height: 12px; background: linear-gradient(var(--line) 0 3px, transparent 3px 4.5px, var(--line) 4.5px 7.5px, transparent 7.5px 9px, var(--line) 9px); }
+/* Rows 16 apart (the details' dotted columns run to the card's bottom edge), 8 between columns, 56 of air under the last one. */
+.feed-projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 8px; padding: 0 24px 16px; align-items: start; }
 .feed-projects-compact { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: 56px; }
 .feed-project { display: block; outline: none; color: inherit; text-decoration: none; cursor: pointer; }
 /* The details (words and dotted separators) are there only while the card is hovered or focused; they then play their
@@ -1173,9 +1251,9 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 .feed-project-title { display: flex; align-items: stretch; font-size: clamp(22px, 1.510417vw, 29px); line-height: calc(29.7 / 29); font-weight: 700; }
 .feed-project-title h3 { margin: 0; padding: 5px 8px; font: inherit; }
 .feed-project-media { position: relative; aspect-ratio: 926 / 475; overflow: hidden; background: #0a0a0a; }
-/* Details (Figma 560:1873): dots | description | dots | services | dots | date | dots, 8 apart, 11 above and below.
+/* Details (Figma 560:1873): dots | description | dots | services | dots | date | dots, 8 apart, 11 above and none below.
    The separators are the cards' dot columns (MetadataRule); nothing here fades, slides or scales. */
-.feed-project-meta { display: grid; grid-template-columns: var(--dot-w, 6px) minmax(0, 2fr) var(--dot-w, 6px) minmax(0, 1fr) var(--dot-w, 6px) minmax(0, 1fr) var(--dot-w, 6px); column-gap: 8px; padding: 11px 0; min-height: 82px; color: #fff; font: 400 15px/normal var(--font-geist-sans), sans-serif; }
+.feed-project-meta { display: grid; grid-template-columns: var(--dot-w, 6px) minmax(0, 2fr) var(--dot-w, 6px) minmax(0, 1fr) var(--dot-w, 6px) minmax(0, 1fr) var(--dot-w, 6px); column-gap: 8px; padding: 11px 0 0; min-height: 71px; color: #fff; font: 400 15px/normal var(--font-geist-sans), sans-serif; }
 .feed-project-meta p { margin: 0; min-width: 0; }
 .feed-project-meta p:first-of-type { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .feed-project-compact .feed-project-meta { display: flex; flex-direction: column; gap: 8px; }
@@ -1191,10 +1269,10 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 
 /* Services — per row: visual | story (or dots) | title + line. 260 for the first row, 280 for the rest. */
 .feed-service-list { padding: 0 24px; }
-.feed-service { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; min-height: 280px; }
+.feed-service { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-height: 280px; }
 .feed-service:first-child { min-height: 260px; }
 .feed-service + .feed-service { border-top: 1px solid var(--divider-color); }
-.feed-service-media { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.feed-service-media { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 /* The model stage keeps the renderer's 429:280 frame (357 plate + 36 bleed each side). A cell is a quarter of the content width
    (25vw - 22px at desktop), so the stage takes that, capped at the design's 429px. */
 .feed-service-art { position: relative; min-height: 260px; overflow: hidden; }
@@ -1207,13 +1285,13 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 .feed-service-copy.work-dots { align-self: stretch; }
 .feed-service-copy h3 { margin: 0; font-size: clamp(24px, 2.03125vw, 39px); line-height: calc(38 / 39); font-weight: 700; }
 .feed-service-copy p { margin: 0; color: #8e8e8e; font-size: clamp(18px, 1.510417vw, 29px); line-height: calc(29.7 / 29); font-weight: 700; }
-/* The "Why?" sticker (Figma 560:1894): 26px, tilted 14.96deg, gradient band inset 6px top and bottom. */
+/* The service sticker (Figma 560:1894): 26px, tilted 14.96deg, gradient band inset 6px top and bottom. */
 .feed-why { position: absolute; left: 36.6%; top: 131px; z-index: 1; rotate: 14.96deg; color: #8e8e8e; font: 600 26px/normal var(--font-geist-sans), sans-serif; pointer-events: none; }
 .feed-why canvas { inset: 6px 0; height: calc(100% - 12px); }
 .feed-services { padding-bottom: 74px; }
 
 /* About — left half | rule | trait | rule | trait (Figma 560:1835). */
-.feed-about-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 19px; border-bottom: 1px solid var(--divider-color); }
+.feed-about-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; border-bottom: 1px solid var(--divider-color); }
 .feed-about-main { display: flex; flex-direction: column; gap: 20px; padding: 20px 0 20px 24px; }
 .feed-about-art { height: clamp(320px, 31.6146vw, 607px); border: 1px solid var(--divider-color); border-bottom: 0; }
 .feed-about-models { position:absolute; inset:0; display:grid; place-items:center; }
@@ -1223,7 +1301,7 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 .feed-about-field .feed-video { width: 59.8%; height: 75.5%; background: transparent; }
 .feed-about-grid p { margin: 0; color: #8e8e8e; font-size: clamp(18px, 1.510417vw, 29px); line-height: calc(29.7 / 29); font-weight: 700; }
 .feed-manifesto { height: 44px; }
-.feed-about-trait { display: flex; flex-direction: column; justify-content: flex-end; gap: 20px; padding: 0 0 20px 19px; border-left: 1px solid var(--divider-color); min-width: 0; }
+.feed-about-trait { display: flex; flex-direction: column; justify-content: flex-end; gap: 20px; padding: 0 0 20px 8px; border-left: 1px solid var(--divider-color); min-width: 0; }
 .feed-about-trait:last-child { padding-right: 24px; }
 .feed-about-trait h3 { margin: 0; font-size: clamp(22px, 1.510417vw, 29px); line-height: calc(29.7 / 29); font-weight: 700; }
 .feed-about-grid .feed-about-quote { color: #fff; font-size: clamp(22px, 2.03125vw, 39px); line-height: calc(38 / 39); }
@@ -1295,6 +1373,8 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 .sf-note { flex: 1 1 0; min-width: 0; margin: 0; font: 400 15px / normal var(--font-geist-sans), sans-serif; }
 .sf-links { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .sf-fill, .sf-dots { display: block; background: var(--grey-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; }
+/* Dots that belong to a button (a link's strip): #8E8E8E, white while it is hovered (--btn-dots, dot-grid.ts). */
+.sf-dots { background-image: var(--btn-dots, var(--grey-dots, none)); }
 /* The field's dots hang from its bottom edge, so when the band above changes size the dots that stay never move. */
 /* Stretched to the statement's height beside it; its dots hang from its bottom edge. */
 .sf-fill { position: relative; flex: 1 1 0; min-width: 0; background-position: 0 100%; }
@@ -1302,13 +1382,13 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
 .sf-fill.sf-fill-video { background-position: 0 0; }
 .sf-fill-video canvas:not(.sf-fill-reveal) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .sf-fill-reveal { position: absolute; left: 0; width: 100%; height: 0; pointer-events: none; }
-.sf-row { display: flex; align-items: stretch; gap: 8px; height: 17px; }
+.sf-row { display: flex; align-items: stretch; gap: 8px; height: 19px; }
 /* Services | github (Figma 719:2428): github follows the dots by 5, not 8. */
 .sf-row-tight > .sf-link:last-child { margin-left: -3px; }
 .sf-dots { position: relative; flex: 1 1 0; min-width: 0; }
 .sf-dots::after { content: ""; position: absolute; inset: 0; background: var(--white-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; opacity: 0; transition: opacity 120ms linear; }
 .sf-row:has(.sf-link:hover, .sf-link:focus-visible) > .sf-dots::after { opacity: 1; }
-.sf-link { flex: none; display: flex; align-items: center; padding: 0; border: 0; background: none; color: #8e8e8e; font: 400 13px / normal var(--font-space-grotesk), sans-serif; letter-spacing: .3em; text-transform: uppercase; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.sf-link { flex: none; display: flex; align-items: center; padding: 0; border: 0; background: none; color: #8e8e8e; font: 400 15px / normal var(--font-space-grotesk), sans-serif; letter-spacing: .3em; text-transform: uppercase; text-decoration: none; white-space: nowrap; cursor: pointer; }
 :is(a, button).sf-link:hover { color: #fff; }
 .sf-link:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
 @media (max-width: 700px) {
@@ -1319,3 +1399,116 @@ a.logo-link:focus-visible { outline: 1px solid #8e8e8e; outline-offset: 8px; }
   .sf-fill { flex: none; height: 48px; }
   .sf-row { height: 24px; }
 }
+
+/* Project page (Figma 774:2006), on a 1512 frame: a 970 column (64.15vw, never under 970 while it fits), 104 down from
+   the top (52 under the navbar). Back with its dot strip; 24 under it the two columns, 20 apart. */
+.project-detail { min-height: 100vh; background: #0a0a0a; color: #fff; font-family: var(--font-geist-sans), sans-serif; }
+/* Figma 829:1115: full width, 16 at the sides and at the bottom; the page starts 20 under the navbar. */
+.project-detail-inner { width: 100%; padding: calc(var(--nav-h, 52px) + 20px) 16px 16px; }
+.project-back-row { display: flex; gap: 20px; }
+.project-back-row > * { flex: 1 1 0; min-width: 0; }
+.project-back { display: flex; align-items: center; gap: 8px; height: 19px; padding: 0; border: 0; background: none; color: #8e8e8e; font: 400 15px / normal var(--font-space-grotesk), sans-serif; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; }
+.project-back > i { flex: 1 1 0; align-self: center; height: calc(2 * var(--grey-dot-h, 6px)); position: relative; background-image: var(--btn-dots, var(--grey-dots, none)); }
+.project-back > i::after { content: ""; position: absolute; inset: 0; background: var(--white-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; opacity: 0; transition: opacity 120ms linear; }
+.project-back:is(:hover, :focus-visible) > i::after { opacity: 1; }
+@media (hover: hover) { .project-back:hover { color: #fff; } }
+.project-back:focus-visible { outline: 1px solid #fff; outline-offset: 4px; }
+/* Two equal columns, 16 apart. The info column is 16 between its parts, the gallery 8. */
+.project-columns { display: flex; align-items: flex-start; gap: 16px; }
+.project-detail :is(.project-info, .project-gallery) { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.project-detail .project-info { gap: 16px; }
+.project-detail .project-gallery { gap: 16px; margin-top: 0; }
+.project-detail :is(.project-info > .project-back, .project-title-spacer .project-back) { width: min(228px, 100%); }
+/* The title with the skull mark: a 26 × 36 white box, 10 from the title. */
+.project-heading { display: flex; align-items: center; gap: 10px; }
+.project-mark { flex: none; display: grid; place-items: center; width: 26px; height: 36px; background: #fff; }
+.project-mark img { display: block; width: 20.17px; height: 22.94px; }
+.project-detail .project-title { margin: 0; color: #fff; font: 700 29px / 29.7px var(--font-geist-sans), sans-serif; white-space: nowrap; }
+/* The gallery starts level with the top of the panel's dots: invisible copies of Back and the title hold the space, with the
+   same 16 gaps as the info column (19 + 16 + 36, then 16). */
+.project-title-spacer { visibility: hidden; display: flex; flex-direction: column; gap: 16px; }
+.project-title-spacer .project-heading { height: 36px; }
+/* The panel: dots everywhere; the label and the text block are knocked out in black; the graphic floats over the top.
+   The gaps share what the text leaves, 388 : 128 : 126 as in the frame. */
+.project-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--grey-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; }
+.project-wrap-gap { min-height: 0; }
+.project-wrap-gap-top { flex: 388 1 0; }
+.project-wrap-gap-mid { flex: 128 1 0; }
+.project-wrap-gap-bottom { flex: 126 1 0; }
+.project-wrap-gap-top { position: relative; min-height: 120px; }
+/* The picture itself is as tall as the dot area less 6px of padding at the top and the bottom (none at the sides), centred.
+   The bird is smaller than its picture, which has transparent margins. */
+.project-wrap-art { position: absolute; left: 50%; top: 6px; height: calc(100% - 12px); aspect-ratio: 610 / 474; transform: translateX(-50%); pointer-events: none; }
+.project-wrap-art img { object-fit: contain; }
+/* The live canvas is a little larger than the picture (OVERSCAN in eagle-canvas.tsx), so its box is set there. */
+/* The live model's stage: as large as the panel and never resized by the text, so the model can follow the picture (the
+   box above) frame by frame. It sits under the label and the text block, over the dots. */
+.project-wrap > .project-wrap-stage { position: absolute; inset: 0; pointer-events: none; }
+.project-wrap-stage canvas { display: block; }
+/* Once the live model is drawn it takes the poster's place (same framing). */
+.project-wrap-art[data-ready] img { visibility: hidden; }
+.project-wrap-label { flex: none; align-self: flex-end; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 16px; max-width: 100%; padding: 8px; background: #0a0a0a; color: #fff; font: 400 15px / normal var(--font-space-grotesk), sans-serif; letter-spacing: .3em; text-transform: uppercase; }
+.project-wrap-label > i { flex: none; width: 7px; height: 7px; background: #fff; }
+/* The text row is as tall as the block, which grows and shrinks; the dots above it, and the model in them, take what is left. */
+.project-wrap-textrow { flex: none; outline: none; }
+.project-wrap-text { width: 57.2%; max-width: 100%; display: flex; flex-direction: column; padding: 8px; background: #0a0a0a; color: #fff; font: 500 15px / normal var(--font-space-grotesk), sans-serif; }
+.project-wrap-text p { margin: 0; }
+.project-wrap-text ul { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; list-style: disc; }
+/* The rest of the text: a grid row from 0 to its natural height (the smooth part), clipped while it grows. */
+.project-wrap-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 520ms cubic-bezier(.65, 0, .35, 1); }
+.project-wrap-more-clip { min-height: 0; overflow: hidden; }
+.project-wrap-more-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.project-wrap[data-open] .project-wrap-more { grid-template-rows: 1fr; }
+@media (hover: none) { .project-wrap-more { grid-template-rows: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .project-wrap-more { transition: none; } }
+.project-wrap:focus-visible { outline: 1px solid #fff; outline-offset: -1px; }
+/* The whole panel is the hover area: its dots turn white (100%, the white tile the buttons use) while the pointer is on it,
+   and a click opens the text (data-open). The white layer sits under everything that is knocked out in black. */
+.project-wrap { isolation: isolate; cursor: pointer; outline: none; }
+.project-wrap::before { content: ""; position: absolute; inset: 0; z-index: 0; background: var(--white-dots, none) 0 0 / var(--footer-dot-pattern-w, 6px) var(--footer-dot-pattern-h, 6px) repeat; opacity: 0; transition: opacity 120ms linear; pointer-events: none; }
+.project-wrap[data-hover]::before { opacity: 1; }
+.project-wrap > * { position: relative; z-index: 1; }
+.project-link { color: #fff; font: 500 15px / normal var(--font-space-grotesk), sans-serif; letter-spacing: 0; text-transform: none; text-decoration: none; overflow-wrap: anywhere; }
+@media (hover: hover) { .project-link:hover { color: #8e8e8e; } }
+.project-divider { display: block; height: 6px; }
+/* Gallery: wide (475 × 479) / pair (227.5 × 358) / wide / pair, 20 apart; proportions kept as the column scales. */
+.project-gallery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.project-media { position: relative; overflow: hidden; background: #0a0a0a; }
+/* Every gallery picture and video is 16:9: wide slots span both columns, half slots take one. */
+.project-media-wide { grid-column: 1 / -1; aspect-ratio: 16 / 9; }
+.project-media-half { aspect-ratio: 16 / 9; }
+.project-media img, .project-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Work drawn on a white page (a website, a logo): the whole picture, on white, never cropped (gallery hint #contain). */
+.project-media-contain { background: #fff; }
+.project-media-contain :is(img, video) { object-fit: contain; }
+.project-media-empty { position: absolute; inset: 0; display: block; }
+@media (max-width: 900px) {
+  .project-columns { flex-direction: column; gap: 16px; }
+  .project-detail :is(.project-info, .project-gallery) { width: 100%; flex: none; }
+  .project-title-spacer { display: none; }
+  .project-wrap { flex: none; min-height: 520px; }
+  .project-wrap-text { width: 100%; }
+}
+/* Desktop only: the left column is exactly one screen (the window under the navbar, 20 above and 16 below) and stays put
+   while the gallery scrolls past; once the gallery ends it goes with the page. Stacked on phones, so no pinning there. */
+@media (min-width: 901px) {
+  .project-detail .project-info { position: sticky; top: calc(var(--nav-h, 52px) + 20px); height: max(560px, calc(100svh - var(--nav-h, 52px) - 36px)); }
+}
+/* The testimonial under the project (Figma 829:1024): the quote on gradient bands, then the person. */
+.project-quote { display: flex; align-items: flex-start; gap: 8px; padding: 0 16px; }
+.project-quote > * { flex: 1 1 0; min-width: 0; margin: 0; }
+.project-quote-lines { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.project-quote-band { width: fit-content; max-width: 100%; }
+.project-quote-line { display: block; margin: 0; padding: 0 4px; color: #8e8e8e; font: 700 clamp(32px, 4.53125vw, 87px) / calc(96 / 87) var(--font-geist-sans), sans-serif; white-space: nowrap; filter: url(#quote-inner-shadow); }
+.project-quote-by { display: flex; align-items: flex-start; gap: 8px; }
+.project-quote-by > * { flex: 1 1 0; min-width: 0; }
+.project-quote-portrait { position: relative; aspect-ratio: 621 / 502; overflow: hidden; }
+.project-quote-portrait canvas { position: absolute; inset: 0; }
+.project-quote-name { margin: 0; color: #fff; font: 700 29px / 29.7px var(--font-geist-sans), sans-serif; } /* the same h3 style as the project title */
+@media (max-width: 900px) {
+  .project-quote { flex-direction: column; }
+  .project-quote-line { white-space: normal; }
+}
+/* Project page dividers: a row of dots that switches on in the cards' random reveal (MetadataRule). */
+.project-divider > .featured-meta-rule { display: block; width: 100%; height: 100%; }
+.project-divider > .featured-meta-rule canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

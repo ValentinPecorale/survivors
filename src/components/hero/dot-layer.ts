@@ -19,7 +19,8 @@ export type SkyPose = {
   frame: { left: number; top: number; width: number; height: number }
 }
 
-export type DotReveal = { direction: "in" | "out"; hold: number; duration: number; steps: number }
+/** `page`: a page-to-page transition (page-exit.ts). Its dots are the same on both pages, so the skull's gap is left out. */
+export type DotReveal = { direction: "in" | "out"; hold: number; duration: number; steps: number; page?: boolean }
 
 /** The halo outside the final frame, as an oval in half-viewport units. √2 is the oval that just contains the frame's corners. */
 const HALO_START = Math.SQRT2
@@ -116,7 +117,7 @@ function render() {
 
   const fieldKey = build(width, height)
   const view = mode === "sky" && pose ? pose : null
-  const state = [fieldKey, dpr, hole && [hole.x, hole.y, hole.rx, hole.ry].map(Math.round).join(":"), s.projectionDotColor, s.projectionDotOpacity, s.gridOpacityVariation, mode, reveal?.direction, switched,
+  const state = [fieldKey, dpr, reveal?.page, hole && [hole.x, hole.y, hole.rx, hole.ry].map(Math.round).join(":"), s.projectionDotColor, s.projectionDotOpacity, s.gridOpacityVariation, mode, reveal?.direction, switched,
     view && [...view.lens, view.frame.left, view.frame.top, view.frame.width, view.frame.height, ...Array.from(view.turn)].map(value => value.toFixed(6))].join()
   element.style.zIndex = mode === "reveal" ? Z_REVEAL : Z_SKY
   if (state === drawn) return
@@ -134,11 +135,12 @@ function render() {
   const side = Math.max(1, Math.round(size * dpr))
   const r = view?.turn
   // The skull sits at the centre of the final frame: no dots there (an oval around it, in final-frame px).
-  const holeRx = hole ? hole.rx * HOLE_MARGIN : 0, holeRy = hole ? hole.ry * HOLE_MARGIN : 0
-  const holeX = hole?.x ?? 0, holeY = hole?.y ?? 0
+  const gap = reveal?.page ? null : hole
+  const holeRx = gap ? gap.rx * HOLE_MARGIN : 0, holeRy = gap ? gap.ry * HOLE_MARGIN : 0
+  const holeX = gap?.x ?? 0, holeY = gap?.y ?? 0
   for (let i = 0; i < dots.length; i += 3) {
     let screenX = dots[i], screenY = dots[i + 1]
-    if (hole) {
+    if (gap) {
       const u = (screenX - holeX) / holeRx, v = (screenY - holeY) / holeRy
       // A slightly ragged edge: each dot gets its own small offset on the oval.
       if (u * u + v * v < 1 + 0.18 * (mix((i / 3) ^ 0x2c1b3c6d) - 0.5)) continue

@@ -9,20 +9,19 @@ import { MetadataRule } from "./featured-projects"
 import { useGradientSettings } from "./gradient-settings"
 import { useDotGrid } from "./dot-grid"
 import { DotVideo } from "./dot-video"
+import { IntroDots } from "./intro-dots"
 import { AsciiVideo as Orca } from "./ascii-video-orca"
 import { AsciiVideo as Chrome } from "./ascii-video"
 import about from "@/content/sections/about.json"
 import { SiteFooter } from "./site-footer"
 import { setSkyLook, toggleSkyLook } from "./hero/sky-look"
+import Link from "next/link"
+import { openPage, whenHome } from "./site-route"
+import { pageTransitionRunning } from "./page-exit"
 
 // Swap these sources when new footage is supplied. Each slot uses the existing dot renderer; clips repeat on purpose until then.
 const VIDEOS = ["/videos/aguilanegro.webm", "/videos/chrome_ydCa5YPi9i.webm", "/videos/orcanegro.webm", "/videos/aguilanegro.webm"] as const
 const IDLE = { current: false }
-// The intro's clips, in order (the trait videos from the CMS), and the scroll in svh: rest on a clip, then dissolve to the next.
-// The orca is shot dim and blue on black (its brightest pixels measure ~90-120 of 255, under the dot threshold of 127; blue counts
-// for little in luminance), so it is lifted 3x: at that gain the whole animal reads, like the eagle and chrome clips do as shot.
-const CLIP_GAIN: Record<string, number> = { "/videos/orcanegro.webm": 3 }
-const INTRO_CLIPS = about.traits.filter(trait => trait.video).map(trait => ({ src: trait.video, word: trait.word, gain: CLIP_GAIN[trait.video] ?? 1 }))
 const INTRO_LINES =["Every project carries a piece of the people", "behind it, so when we’re gone, it stays.", "That’s why it survives."] as const
 // The heading lead (Figma 596:2278).
 const LEAD = "Work that survives.Real brands, built to look like themselves and work for their business."
@@ -101,7 +100,7 @@ function useNearViewport() {
   useEffect(() => { const el = box.current; if (!el) return; const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: "100px" }); observer.observe(el); return () => observer.disconnect() }, [])
   return [box, visible] as const
 }
-function Gradient({ children, className = "" }: { children?: ReactNode; className?: string }) {
+export function Gradient({ children, className = "" }: { children?: ReactNode; className?: string }) {
   const [box, visible] = useNearViewport()
   const settings = useGradientSettings()
   return <div ref={box} className={`feed-gradient ${className}`}>{visible && <MeshGradient settings={settings} surface={box} box={box} idle={IDLE} stretch maxWidth={1200} />}{children}</div>
@@ -244,7 +243,9 @@ function ProjectCard({ project, index, compact = false }: { project: Project; in
   const leave = () => { setActive(false); setVideoReady(false) }
   const motion = active && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   // The card opens the project's live site when it has one (the project pages are not part of the one-page site).
-  const href = (project as { website?: string }).website?.trim() || project.href.trim()
+  // The card opens the project's own page (/work/[slug]); the live site is on that page's Link row.
+  const slug = (project as { slug?: string }).slug
+  const href = slug ? `/work/${slug}` : ""
   const events = { onPointerEnter: enter, onPointerLeave: leave, onFocus: enter, onBlur: leave, "data-active": active || undefined }
   // Large cards split their details with dot columns; the small ones stack them between dot strips.
   const rule = (seed: number) => <MetadataRule replay={replay} seed={seed} />
@@ -266,7 +267,11 @@ function ProjectCard({ project, index, compact = false }: { project: Project; in
     </div>
   </>
   return href
-    ? <a className={className} href={href} target="_blank" rel="noopener noreferrer" {...events}>{body}</a>
+    ? <Link className={className} href={href} {...events} onClick={event => {
+      // Plain clicks unreveal the homepage first (page-exit.ts); modified clicks (new tab) behave as links do.
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+      event.preventDefault(); openPage(href)
+    }}>{body}</Link>
     : <article className={className} tabIndex={0} {...events}>{body}</article>
 }
 /**
@@ -274,10 +279,20 @@ function ProjectCard({ project, index, compact = false }: { project: Project; in
  * 856 tall area (75.8%) and sitting on its bottom edge. The columns use the Featured Work cards' dot pitch, so three
  * narrow boxes do not each get the full column count (that would triple the glyphs drawn).
  */
+// The intro's three clips, drawn with the "Make your mark" dots-grid config (intro-dots.tsx).
+const INTRO_SLOTS = [
+  { src: "/videos/intro-tiger.webm", label: "Tiger — animated dot and glyph illustration" },
+  { src: "/videos/intro-hawk.webm", label: "Hawk — animated dot and glyph illustration" },
+  { src: "/videos/intro-orca.webm", label: "Orca — animated dot and glyph illustration" },
+] as const
+
 function IntroColumns() {
+  // Each clip's size is set in the panel (Intro tab → Intro video sizes).
+  const g = useGradientSettings()
+  const sizes = [[g.introTigerWidth, g.introTigerHeight, g.introTigerZoom, g.introTigerX, g.introTigerY], [g.introHawkWidth, g.introHawkHeight, g.introHawkZoom, g.introHawkX, g.introHawkY], [g.introOrcaWidth, g.introOrcaHeight, g.introOrcaZoom, g.introOrcaX, g.introOrcaY]]
   return <div className="feed-intro-art">
-    {INTRO_CLIPS.map(clip => <div key={clip.src} className="feed-intro-column">
-      <div className="feed-video feed-intro-clip"><DotVideo src={clip.src} label={`${clip.word.replace(/.$/, "")} — animated dot illustration`} running gain={clip.gain} cardPitch /></div>
+    {INTRO_SLOTS.map((clip, i) => <div key={clip.src} className="feed-intro-column">
+      <div className="feed-video feed-intro-clip"><IntroDots src={clip.src} label={clip.label} width={sizes[i][0]} height={sizes[i][1]} zoom={sizes[i][2]} x={sizes[i][3]} y={sizes[i][4]} /></div>
     </div>)}
   </div>
 }
@@ -297,8 +312,9 @@ export function scrollToFeedSection(id: string) {
   // Everything before the panel in the feed.
   let natural = 0
   for (const child of Array.from(feed.children) as HTMLElement[]) { if (child === panels[index]) break; natural += child.offsetHeight }
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  window.scrollTo({ top: feed.getBoundingClientRect().top + window.scrollY + natural - nav, behavior: reduce ? "auto" : "smooth" })
+  // Under a page transition's dots the page jumps straight there, so it is in place when its content reveals.
+  const jump = window.matchMedia("(prefers-reduced-motion: reduce)").matches || pageTransitionRunning()
+  window.scrollTo({ top: feed.getBoundingClientRect().top + window.scrollY + natural - nav, behavior: jump ? "auto" : "smooth" })
 }
 
 export function HomeFeed() {
@@ -324,12 +340,12 @@ export function HomeFeed() {
   }, [])
   // The footer's links (site-footer.tsx) speak in events: "#section" scrolls there, "#contact" opens Contact, "/" goes home.
   useEffect(() => {
-    const go = (event: Event) => {
+    const go = (event: Event) => whenHome(() => {
       const id = (event as CustomEvent<string>).detail
       if (id === "contact") { window.dispatchEvent(new Event("survivors:camera-home")); toggleSkyLook(); return }
       setSkyLook(false); scrollToFeedSection(id)
-    }
-    const home = () => { setSkyLook(false); window.dispatchEvent(new Event("survivors:camera-home")) }
+    })
+    const home = () => whenHome(() => { setSkyLook(false); window.dispatchEvent(new Event("survivors:camera-home")) })
     window.addEventListener("survivors:go", go); window.addEventListener("survivors:home", home)
     return () => { window.removeEventListener("survivors:go", go); window.removeEventListener("survivors:home", home) }
   }, [])
@@ -354,6 +370,7 @@ export function HomeFeed() {
         <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="inner" /></feMerge>
       </filter></svg>
       <IntroColumns />
+      <div className="feed-intro-end" aria-hidden="true" />
     </section>
 
     <section data-pinned-panel className="feed-panel feed-work" id="work">
@@ -365,7 +382,7 @@ export function HomeFeed() {
       </div>
       <div className="feed-projects">{CARDS.slice(0, 2).map((project, i) => <ProjectCard key={i} project={project} index={i} />)}</div>
       <div className="feed-projects feed-projects-compact">{CARDS.slice(2).map((project, i) => <ProjectCard key={i} project={project} index={i + 2} compact />)}</div>
-      <div className="feed-end feed-projects-end"><b><Reveal text="See all projects" /></b></div>
+      <div className="feed-end feed-projects-end" aria-hidden="true" />
     </section>
 
     <section data-pinned-panel className="feed-panel feed-services" id="services">
@@ -380,14 +397,14 @@ export function HomeFeed() {
           </div>
           <Index n={i + 1} />
         </div>
-        {i === 0 && <Gradient className="feed-why"><span aria-hidden="true"><Reveal text="Why?" /></span></Gradient>}
+        {i === 0 && <Gradient className="feed-why"><span aria-hidden="true"><Reveal text="Your story" /></span></Gradient>}
         <div className={i === 0 ? "feed-service-copy work-dots" : "feed-service-copy"}><Reveal as="h3" text={service.title} /><BodyReveal text={service.text} /></div>
         <button className="feed-service-toggle" type="button" aria-label={service.title} aria-controls={'story-' + service.slug} aria-expanded={!!openServices[service.slug]} onClick={() => setOpenServices(current => ({ ...current, [service.slug]: !current[service.slug] }))} />
       </article>)}</div>
     </section>
 
     <section data-pinned-panel className="feed-panel feed-about" id="about">
-      <Heading number={3} title="About us" />
+      <Heading number={3} title="About us" count="(impossible to quantify)" />
       <div className="feed-about-grid">
         <div className="feed-about-main">
           <Gradient className="feed-about-art"><AboutModelImages /></Gradient>
@@ -398,9 +415,9 @@ export function HomeFeed() {
         <div className="feed-about-trait"><LazyAscii className="feed-trait-short"><Chrome className="feed-ascii" /></LazyAscii><Reveal as="h3" text={about.traits[1].word} /></div>
         <div className="feed-about-trait"><BodyReveal className="feed-about-quote" text="Every project carries a piece of the people behind it. So when we’re gone, it stays, that’s why it survives." /><LazyAscii className="feed-trait-tall"><Orca className="feed-ascii" /></LazyAscii><Reveal as="h3" text={about.traits[2].word} /></div>
       </div>
+      {/* The footer closes the About panel rather than stacking over it as a panel of its own: the page simply scrolls
+          on from About into it. */}
+      <div className="feed-footer" id="footer"><SiteFooter /></div>
     </section>
-
-    {/* Footer (Figma 290:965): the typed gradient band, then the statement and the dotted link grid. */}
-    <div data-pinned-panel className="feed-panel feed-footer" id="footer"><SiteFooter /></div>
   </div>
 }

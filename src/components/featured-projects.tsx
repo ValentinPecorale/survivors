@@ -8,7 +8,7 @@ import { MeshGradient } from "./highlight-gradient"
 import { aboutVideoGridWidth, dotTile } from "./dot-grid"
 import { openProject, projectHref } from "./project-link"
 import RevealText, { HOVER_REVEAL } from "./reveal-text"
-import { createScrollTextReveal } from "./layer-reveal"
+import { createScrollTextReveal, paintCells, revealCells } from "./layer-reveal"
 
 export type FeaturedProject = {
   title: string; tag: string; description?: string; date?: string; image: string; href: string; hoverVideo?: string
@@ -74,22 +74,18 @@ export function FeaturedProjectsPreview({ projects, title }: { projects: readonl
       const canvas = document.createElement("canvas")
       canvas.width = width; canvas.height = height
       const context = canvas.getContext("2d")
-      return width && height && context ? { element, width, height, canvas, context } : null
+      return width && height && context ? { element, width, height, canvas, context, cells: revealCells(width, height, textRevealSeed, textRevealSkew) } : null
     }
     const left = makeMask(target), right = makeMask(preview)
     if (!left || !right) { advance(); return }
     maskedSlots.current = [target, preview]
     setMoving(true)
-    const start = performance.now(), duration = Math.max(100, textRevealDuration * 1000), steps = Math.max(1, Math.round(textRevealSteps)), cell = 16
+    const start = performance.now(), duration = Math.max(100, textRevealDuration * 1000), steps = Math.max(1, Math.round(textRevealSteps))
     let leftSwapped = false, rightSwapped = false, lastStep = -1
     const paintMask = (mask: NonNullable<typeof left>, fraction: number) => {
-      const { element, width, height, canvas, context } = mask
+      const { element, width, height, canvas, context, cells } = mask
       context.clearRect(0, 0, width, height)
-      context.fillStyle = "#fff"
-      for (let y = 0; y < height; y += cell) for (let x = 0; x < width; x += cell) {
-        const value = Math.sin((x / cell + textRevealSeed * 37) * 127.1 + (y / cell) * 311.7 + 19) * 43758.5453
-        if (Math.pow(value - Math.floor(value), textRevealSkew) < fraction) context.fillRect(x, y, cell, cell)
-      }
+      paintCells(context, cells, fraction)
       element.style.maskImage = `url(${canvas.toDataURL()})`
       element.style.maskSize = "100% 100%"
     }

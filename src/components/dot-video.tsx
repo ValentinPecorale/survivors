@@ -11,7 +11,7 @@ import { getGradientSettings, useGradientSettings } from "./gradient-settings"
 import { hiddenUnderPinned } from "./pinned-cover"
 import { drawDotsOnGpu } from "./dot-renderer"
 
-export function DotVideo({ src, label, running, backgroundGrid = true, gain = 1, cardPitch = false, fit = "cover", onPageGrid = false, travel = 0, levels }: { src?: string; label: string; /** false = hold the frame (the slot is covered). */ running: boolean; backgroundGrid?: boolean; /** Brightness multiplier before the dot threshold, for footage darker than the rest (1 = as shot). */ gain?: number; /** Use the Featured Work card's dot pitch (half the content width / columns) instead of this box's width / columns: a narrow box then gets fewer, larger cells, matching the cards. */ cardPitch?: boolean; /** "cover" fills the box and crops (default); "contain" shows the whole frame, the grid still filling the box. */ fit?: "cover" | "contain"; /** Draw only the subject, as glyphs, one per cell of the page's own CSS dot grid behind it (--grey-dot-w / -h, from its top-left): no grid of its own, no falloff. */ onPageGrid?: boolean; /** Seconds for the frame to cross the box from left to right, entering and leaving off the edges, then again (0 = it stays put). It moves in whole cells, so the picture stays on the grid. Off for reduced motion. */ travel?: number; /** Black and white points (0..1 of the lifted brightness) for the glyphs, in place of the shared threshold: darker than `black` shows nothing; `white` and above is the densest glyph. */ levels?: { black: number; white: number } }) {
+export function DotVideo({ src, label, running, backgroundGrid = true, gain = 1, cardPitch = false, fit = "cover", onPageGrid = false, travel = 0, levels, speed, onCross }: { src?: string; label: string; /** false = hold the frame (the slot is covered). */ running: boolean; backgroundGrid?: boolean; /** Brightness multiplier before the dot threshold, for footage darker than the rest (1 = as shot). */ gain?: number; /** Use the Featured Work card's dot pitch (half the content width / columns) instead of this box's width / columns: a narrow box then gets fewer, larger cells, matching the cards. */ cardPitch?: boolean; /** "cover" fills the box and crops (default); "contain" shows the whole frame, the grid still filling the box. */ fit?: "cover" | "contain"; /** Draw only the subject, as glyphs, one per cell of the page's own CSS dot grid behind it (--grey-dot-w / -h, from its top-left): no grid of its own, no falloff. */ onPageGrid?: boolean; /** Seconds for the frame to cross the box from left to right, entering and leaving off the edges, then again (0 = it stays put). It moves in whole cells, so the picture stays on the grid. Off for reduced motion. */ travel?: number; /** Black and white points (0..1 of the lifted brightness) for the glyphs, in place of the shared threshold: darker than `black` shows nothing; `white` and above is the densest glyph. */ levels?: { black: number; white: number }; /** A speed multiplier read every frame (1 = as shot): scales both the crossing and the clip's own playback. */ speed?: () => number; /** Called each time a travelling frame has fully left the box on the right. */ onCross?: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wanted = useRef(running)
   const sync = useRef(() => {})
@@ -20,6 +20,8 @@ export function DotVideo({ src, label, running, backgroundGrid = true, gain = 1,
   const { aboutDotColumns, aboutDotSize, aboutDotRatio, aboutDotColor, aboutDotOpacity, aboutDotThreshold, aboutDotZoom, aboutDotFocusX, aboutDotFocusY, aboutGridColor, aboutGridOpacity, aboutGridSize, aboutGridFalloff, gridOpacityVariation } = useGradientSettings()
   useEffect(() => { redraw.current() }, [aboutGridColor, aboutGridOpacity, aboutGridSize, aboutGridFalloff, gridOpacityVariation, aboutDotColumns, aboutDotSize, aboutDotRatio, aboutDotColor, aboutDotOpacity, aboutDotThreshold, aboutDotZoom, aboutDotFocusX, aboutDotFocusY])
   useEffect(() => { wanted.current = running; sync.current() }, [running])
+  const speedRef = useRef(speed), crossRef = useRef(onCross)
+  useEffect(() => { speedRef.current = speed; crossRef.current = onCross }, [speed, onCross])
   const levelsRef = useRef(levels)
   useEffect(() => { levelsRef.current = levels; redraw.current() }, [levels?.black, levels?.white]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -31,6 +33,8 @@ export function DotVideo({ src, label, running, backgroundGrid = true, gain = 1,
     const sample = document.createElement("canvas"), sampler = sample.getContext("2d", { willReadFrequently: true })!
     const video = src ? document.createElement("video") : null
     let visible = false, frame = 0, videoFrame = 0, check = 0
+    // Travel runs on its own clock, so speed can change mid-crossing: progress 0 = just off the left edge, 1 = just off the right.
+    let travelProgress = 0, travelTick = 0
 
     const draw = () => {
       const width = box.clientWidth, height = box.clientHeight
@@ -73,9 +77,16 @@ export function DotVideo({ src, label, running, backgroundGrid = true, gain = 1,
         // shown, like object-position. The sample is the lattice's own area of that.
         const scale = fitScale(width / video.videoWidth, height / video.videoHeight) * zoom
         const framed = video.videoWidth * scale
-        // Travelling: from just off the left edge to just off the right, once every `travel` seconds, snapped to whole cells.
+        // Travelling: from just off the left edge to just off the right, once every `travel` seconds at speed 1, snapped to whole cells.
+        if (travel > 0 && !reduced.matches) {
+          const now = performance.now(), rate = speedRef.current?.() ?? 1
+          if (playing() && travelTick) travelProgress += Math.min(0.1, (now - travelTick) / 1000) / travel * rate
+          travelTick = playing() ? now : 0
+          if (Math.abs(video.playbackRate - rate) > 0.05) video.playbackRate = rate
+          if (travelProgress >= 1) { travelProgress = 0; crossRef.current?.() }
+        }
         const left = travel > 0 && !reduced.matches
-          ? Math.round((-framed + (width + framed) * ((performance.now() / 1000 / travel) % 1)) / cell) * cell
+          ? Math.round((-framed + (width + framed) * travelProgress) / cell) * cell
           : (width - framed) * s.aboutDotFocusX / 100
         const top = fit === "contain" ? (height - video.videoHeight * scale) / 2 : (height - video.videoHeight * scale) * s.aboutDotFocusY / 100
         sampler.fillStyle = "#000"

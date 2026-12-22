@@ -61,7 +61,7 @@ export function useDotGrid(target: RefObject<HTMLElement | null>) {
       const square = card > 0 ? dotTile({ dotsColor: "#FFFFFF", dotsOpacity: 1, dotsColumns, dotsRatio: 1, dotsSize, gridOpacityVariation } as GradientSettings, card) : null
       // The plain grid of the footer (its dot colour and opacity from the panel; the designs use #8E8E8E), for fields that do not carry a gradient.
       // A service page's plates are drawn like it (Figma 406:509: single 1px dots, evenly lit, about 6px apart).
-      const footer = el.matches(".site-footer, .service-page, .work-showcase, .home-feed, .project-page, .lever-button, .sky-contact-form, .survivors-footer")
+      const footer = el.matches(".site-footer, .service-page, .work-showcase, .home-feed, .project-page, .lever-button, .sky-contact-form, .survivors-footer, .project-detail")
       const grey = card > 0 ? footer
         ? dotTile({ dotsColor: aboutGridColor, dotsOpacity: aboutGridOpacity, dotsColumns: aboutDotColumns, dotsRatio: aboutDotRatio, dotsSize: aboutGridSize, gridOpacityVariation: nextGridVariation } as GradientSettings, aboutVideoGridWidth())
         : dotTile({ dotsColor: ftDotsColor, dotsOpacity: ftDotsOpacity, dotsColumns, dotsRatio: 1, dotsSize: ftDotsSize, gridOpacityVariation } as GradientSettings, card) : null
@@ -69,7 +69,11 @@ export function useDotGrid(target: RefObject<HTMLElement | null>) {
       const white = card > 0 ? footer
         ? dotTile({ dotsColor: "#FFFFFF", dotsOpacity: 1, dotsColumns: aboutDotColumns, dotsRatio: aboutDotRatio, dotsSize: aboutGridSize, gridOpacityVariation: nextGridVariation } as GradientSettings, aboutVideoGridWidth())
         : dotTile({ dotsColor: "#FFFFFF", dotsOpacity: 1, dotsColumns, dotsRatio: 1, dotsSize: ftDotsSize, gridOpacityVariation } as GradientSettings, card) : null
+      // The dots of a button's strip (Back, footer links, filter markers): the text's own grey, #8E8E8E, solid. Hovered, the white tile above takes over.
+      const button = card > 0 && footer
+        ? dotTile({ dotsColor: "#8E8E8E", dotsOpacity: 1, dotsColumns: aboutDotColumns, dotsRatio: aboutDotRatio, dotsSize: aboutGridSize, gridOpacityVariation: nextGridVariation } as GradientSettings, aboutVideoGridWidth()) : null
       if (!tile || !square) return
+      if (button) el.style.setProperty("--btn-dots", `url(${button.url})`)
       if (white) el.style.setProperty("--white-dots", `url(${white.url})`)
       if (grey) el.style.setProperty("--grey-dots", `url(${grey.url})`)
       if (footer && grey) {

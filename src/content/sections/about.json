@@ -142,13 +142,20 @@
       "closing": "The brand draws on how adults remember childhood, with soft, colorful, memory-like visuals and a simple experience focused on booking.",
       "website": "https://laposadadeltano.framer.website",
       "gallery": [
-        "/images/featured/posada.webp",
-        "",
-        "",
-        "/videos/la-posada-hover.webm",
-        "",
-        ""
-      ]
+        "/videos/la-posada/website-animation.webm",
+        "/videos/la-posada/sign-details.webm",
+        "/videos/la-posada/business-cards.webm",
+        "/images/la-posada/lettering.webp",
+        "/videos/la-posada/interior-photo.webm",
+        "/videos/la-posada/watercolor-interior.webm",
+        "/videos/la-posada/logo-animation.webm",
+        "/videos/la-posada/sketch-interior.webm",
+        "/videos/la-posada/kid-foosball.webm",
+        "/videos/la-posada/booking-calendar.webm",
+        "/videos/la-posada/website-scroll.webm"
+      ],
+      "art": "/images/la-posada/eagle.webp",
+      "model": "/models/eagle.glb"
     },
     {
       "title": "Oberá",
@@ -159,18 +166,44 @@
       "description": "Rebrand for a poultry and deli shop in Mar del Plata, Argentina, built around one idea: a “mental home,” a place that exists in your head before it exists on the street. The identity extends to packaging, uniforms, interiors and Oberá Hub, where the team manages brand assets and in-store screens.",
       "date": "11/2026",
       "slug": "obera",
+      "art": "/images/obera/shark.webp",
+      "model": "/models/shark.glb",
+      "modelClip": "WS_Swim_Fast_Loop",
       "overview": "Rebrand for a poultry and deli shop in Mar del Plata, Argentina, built around one idea: a “mental home,” a place that exists in your head before it exists on the street. The identity extends to packaging, uniforms, interiors and Oberá Hub, where the team manages brand assets and in-store screens.",
       "parts": [],
       "closing": "",
       "website": "",
       "gallery": [
-        "/images/featured/obera-store.webp",
-        "",
-        "",
-        "/videos/obera-hover.webm",
-        "",
-        ""
-      ]
+        "/videos/obera/animation-intro.webm",
+        "/images/obera/dog-sign.webp",
+        "/images/obera/embroidery.webp",
+        "/images/obera/storefront-sign.webp",
+        "/images/obera/hanging-plants.webp",
+        "/images/obera/tshirt-back.webp",
+        "/images/obera/boxes.webp",
+        "/images/obera/round-sign.webp",
+        "/images/obera/chicken-display.webp",
+        "/videos/obera/animation-2.webm",
+        "/videos/obera/main.webm",
+        "/images/obera/desk.webp",
+        "/videos/obera/store-3d.webm",
+        "/images/obera/bench.webp",
+        "/images/obera/wine-wall.webp",
+        "/videos/obera/uniform-3d.webm",
+        "/images/obera/floor-plan.webp#contain&bg=d4d7da",
+        "/images/obera/doormat.webp",
+        "/images/obera/box-open.webp"
+      ],
+      "testimonial": {
+        "quote": [
+          "“Every project carries",
+          "a piece of the people",
+          "a piece of the people”"
+        ],
+        "name": "Ramiro Bertran.",
+        "role": "CEO of Oberá",
+        "portrait": "/images/portrait/image-5s-mxxolcgl.png"
+      }
     },
     {
       "title": "Project name",

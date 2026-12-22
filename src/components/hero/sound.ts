@@ -369,6 +369,8 @@ export type ContactTrackId = keyof typeof CONTACT_TRACKS
 export const contactVoice = (id: string) => (CONTACT_TRACKS[id as ContactTrackId] ?? CONTACT_TRACKS.loop).voice
 /** The industrial hum under the whole sky view (device step and sky step): 3.7s seamless loop, about −26 LUFS. */
 export const industrialHum = loopVoice("/audio/industrial-hum.mp3")
+/** The Contact button's hover sound: a 2.4s nervous tremble that loops for as long as the pointer is on the button (navbar.tsx). */
+export const contactHoverVoice = loopVoice("/audio/contact-hover.mp3")
 /** Cursor-controlled electrical texture, independent of the hero mute but behind the global speaker gate. */
 export const deviceCursorVoice = loopVoice("/audio/device-cursor.mp3")
 

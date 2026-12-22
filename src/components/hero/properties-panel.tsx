@@ -1,8 +1,8 @@
 "use client"
 
 import about from "@/content/sections/about.json"
-import { CONTACT_TRACKS, HOVER_SOUNDS, LIGHT_CUES, TRACKS, playLeverSound, unlockAudio } from "./sound"
-import { Fragment, useId, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
+import { CONTACT_TRACKS, HOVER_SOUNDS, LIGHT_CUES, TRACKS, contactHoverVoice, playLeverSound, unlockAudio } from "./sound"
+import { Fragment, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { saveDefaultSettings } from "./settings-preset"
 import { setRevealPreview, useRevealPreview } from "../ascii-reveal/preview"
@@ -47,6 +47,27 @@ function Color({ label, value, onChange }: { label: string; value: string; onCha
   return <label className="property-row"><span>{label}</span><span className="property-color"><input aria-label={label} type="color" value={value} onChange={e => onChange(e.target.value)} /><span>{value.toUpperCase()}</span></span></label>
 }
 
+/** Picks the testimonial portrait: the file is saved into public/images/portrait/ (dev server only) and its path kept in the settings. */
+function PortraitImage({ value, onChange }: { value: string; onChange: (path: string) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [note, setNote] = useState("")
+  const upload = async (file: File) => {
+    setNote("Saving…")
+    try {
+      const body = new FormData(); body.append("file", file)
+      const response = await fetch("/api/portrait-image", { method: "POST", body })
+      if (!response.ok) { setNote(await response.text() || "Could not save"); return }
+      onChange((await response.json()).path as string); setNote("")
+    } catch { setNote("Could not save") }
+  }
+  return <>
+    <div className="property-action"><span>{value ? value.split("/").pop() : "Using the page picture"}</span><button type="button" onClick={() => input.current?.click()}>Choose image</button></div>
+    {value && <div className="property-action"><span>Back to the project&apos;s picture</span><button type="button" onClick={() => onChange("")}>Reset</button></div>}
+    {note && <p className="property-help">{note}</p>}
+    <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/avif" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file) }} />
+  </>
+}
+
 function Group({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) {
   return <details className="property-group" open={open}><summary>{title}</summary><div className="property-group-body">{children}</div></details>
 }
@@ -87,7 +108,7 @@ function EaseEditor({ label, value, onChange }: { label: string; value: Bezier; 
   </div>
 }
 
-type TabId = "hero" | "words" | "who" | "services" | "projects" | "clients" | "footer" | "site"
+type TabId = "hero" | "words" | "intro" | "who" | "services" | "projects" | "clients" | "footer" | "site"
 
 /** The panel's tabs, by page section. A group can appear in two tabs when two sections share it (the controls are the same settings). */
 const TABS: readonly { id: TabId; label: string; sections: readonly { title: string; note?: string; keys: readonly string[] }[] }[] = [
@@ -176,6 +197,26 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
     ]
   },
   {
+    "id": "intro",
+    "label": "Intro",
+    "sections": [
+      {
+        "title": "Intro videos",
+        "note": "The three video slots under the intro headline (tiger, hawk, orca). Every change applies to all three.",
+        "keys": [
+          "gradient/Intro · videos"
+        ]
+      },
+      {
+        "title": "Intro video sizes",
+        "note": "The tiger, hawk and orca slots. Width is a share of the column; height a share of what the clip's own proportions give at that width.",
+        "keys": [
+          "gradient/Intro video sizes"
+        ]
+      }
+    ]
+  },
+  {
     "id": "who",
     "label": "About videos",
     "sections": [
@@ -219,6 +260,13 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
           "gradient/Featured cards · title dots reveal",
           "gradient/Featured cards · ASCII dots",
           "gradient/Next button dots"
+        ]
+      },
+      {
+        "title": "Testimonial portrait",
+        "note": "The dotted portrait under a project page (the Oberá testimonial): the picture drawn as dots on the same grid as the intro videos.",
+        "keys": [
+          "gradient/Testimonial portrait"
         ]
       }
     ]
@@ -296,6 +344,13 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
         ]
       },
       {
+        "title": "Contact button sound",
+        "note": "The tremble that loops while the pointer is on the navbar's Contact button.",
+        "keys": [
+          "gradient/Contact hover sound"
+        ]
+      },
+      {
         "title": "Page transitions",
         "keys": [
           "gradient/Sky dot field",
@@ -315,11 +370,12 @@ const TABS: readonly { id: TabId; label: string; sections: readonly { title: str
 const RESET_KEYS: Partial<Record<TabId, readonly (keyof GradientSettings)[]>> = {
   services: Object.keys(defaultRevealSettings) as (keyof typeof defaultRevealSettings)[],
   words: ["typeWords", "typeSensitivity", "typeHold", "typeBeat", "typeReversible", "typeHud", "typeSize", "typeWeight", "typeTracking", "typeCase", "typeColor", "typeBg", "highlight", "slate", "base", "shadow", "paused", "speed", "smoothing", "size", "intensity", "warp", "softness", "shadowEnabled", "shadowColor", "shadowOpacity", "shadowX", "shadowY", "shadowBlur"],
+  intro: ["introBlack", "introWhite", "introFalloff", "introTigerWidth", "introTigerHeight", "introHawkWidth", "introHawkHeight", "introOrcaWidth", "introOrcaHeight", "introTigerZoom", "introHawkZoom", "introOrcaZoom", "introTigerX", "introTigerY", "introHawkX", "introHawkY", "introOrcaX", "introOrcaY"],
   who: ["gridOpacityVariation", "aboutGridColor", "aboutGridOpacity", "aboutGridSize", "aboutGridFalloff", "aboutDotColumns", "aboutDotSize", "aboutDotRatio", "aboutDotColor", "aboutDotOpacity", "aboutDotThreshold", "aboutDotZoom", "aboutDotFocusX", "aboutDotFocusY"],
-  projects: ["projectImageGrayscale", "projectImageBrightness", "projectImageContrast", "projectImageFit", "projectImageZoom", "projectImageX", "projectImageY", "previewImageGrayscale", "previewImageBrightness", "previewImageContrast", "previewImageFit", "previewImageZoom", "previewImageX", "previewImageY", "dotsEnabled", "dotsColor", "dotsOpacity", "dotsColumns", "dotsRatio", "dotsSize", "aboutDotColumns", "aboutDotRatio", "aboutGridSize", "aboutGridColor", "aboutGridOpacity", "nextGridVariation", "stripColor", "stripDuration", "stripSteps", "stripSkew", "stripSeed", "stripOpacity", "stripSize"],
+  projects: ["portraitBlack", "portraitWhite", "portraitGain", "portraitLift", "portraitReference", "portraitFocus", "portraitFalloff", "portraitZoom", "portraitColor", "portraitOpacity", "portraitImage", "projectImageGrayscale", "projectImageBrightness", "projectImageContrast", "projectImageFit", "projectImageZoom", "projectImageX", "projectImageY", "previewImageGrayscale", "previewImageBrightness", "previewImageContrast", "previewImageFit", "previewImageZoom", "previewImageX", "previewImageY", "dotsEnabled", "dotsColor", "dotsOpacity", "dotsColumns", "dotsRatio", "dotsSize", "aboutDotColumns", "aboutDotRatio", "aboutGridSize", "aboutGridColor", "aboutGridOpacity", "nextGridVariation", "stripColor", "stripDuration", "stripSteps", "stripSkew", "stripSeed", "stripOpacity", "stripSize"],
   clients: ["listSize", "listColor", "listHover", "listLine", "listBg", "listFade", "skullScroll", "skullSpeed", "skullBoost", "skullDecay", "skullSize", "skullColor", "skullRoughness", "skullMetalness", "skullLight", "skullStudioRotation"],
   footer: ["ftDots", "ftRunBlack", "ftRunWhite", "ftDotsColor", "ftDotsOpacity", "ftDotsSize", "aboutDotColumns", "aboutDotRatio", "aboutGridSize", "aboutGridColor", "aboutGridOpacity", "nextGridVariation", "ftKnock", "ftRows", "ftCtaRows", "ftSpacer", "ftTextSize", "ftTextLine", "ftCtaSize", "ftCtaLine", "ftLinkSize", "ftLinkTrack", "ftSmallSize", "ftPad", "ftGap", "ftVerticalGap", "ftBg", "ftTextColor", "ftCtaColor", "ftLinkColor", "ftStateBg", "ftStateText", "ftHoverColor", "ftSmallColor", "fmFollow", "fmYaw", "fmPitch", "fmReach", "fmEase", "fmJawsScale", "fmJawsYaw", "fmJawsPitch", "fmEagleScale", "fmEagleYaw", "fmEaglePitch", "fmTigerScale", "fmTigerYaw", "fmTigerPitch", "fmGap", "fmColor", "fmRoughness", "fmMetalness", "fmLight", "fmStudioRotation", "fmKey", "footerBg", "footerShapeColor", "footerDepth", "footerBevel", "footerFinish", "footerRoughness", "footerMotion", "footerInvert", "footerHorizontal", "footerVertical", "footerSettling", "footerIdle", "footerKeyColor", "footerFillColor", "footerKey", "footerAzimuth", "footerElevation", "footerFill", "footerAmbient", "footerReflections", "footerProjection", "footerZoom", "footerFov", "footerOffsetX", "footerOffsetY"],
-  site: ["gridOpacityVariation", "projectionColumns", "textRevealUnit", "textRevealOrder", "textRevealDuration", "textRevealLead", "textRevealSteps", "textRevealSkew", "textRevealSeed", "projectionHold", "projectionDotSize", "projectionDotRatio", "projectionDotDuration", "projectionDotSteps", "projectionDotDensity", "projectionDotSeed", "skyEdgeIrregularity", "projectionDotColor", "projectionDotOpacity", "lineOpacity", "lineCutoff", "lineHighlight", "lineSlate", "lineBase", "lineShadow", "linePaused", "lineSpeed", "lineDelay", "lineRadius", "lineIntensity", "lineWarp", "lineFeather"],
+  site: ["contactHoverVolume", "gridOpacityVariation", "projectionColumns", "textRevealUnit", "textRevealOrder", "textRevealDuration", "textRevealLead", "textRevealSteps", "textRevealSkew", "textRevealSeed", "projectionHold", "projectionDotSize", "projectionDotRatio", "projectionDotDuration", "projectionDotSteps", "projectionDotDensity", "projectionDotSeed", "skyEdgeIrregularity", "projectionDotColor", "projectionDotOpacity", "lineOpacity", "lineCutoff", "lineHighlight", "lineSlate", "lineBase", "lineShadow", "linePaused", "lineSpeed", "lineDelay", "lineRadius", "lineIntensity", "lineWarp", "lineFeather"],
 }
 
 /** True while the site runs on this computer, the only place the project's files can be written. */
@@ -435,7 +491,7 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
         <Range label="Dot opacity" value={gradient.projectionDotOpacity} min={0} max={1} step={0.01} onChange={v => gr("projectionDotOpacity", v)} />
         <Select label="Text reveals by" value={gradient.textRevealUnit} options={[["char", "Letter"], ["word", "Word"], ["block", "Word blocks"]]} onChange={v => gr("textRevealUnit", v as GradientSettings["textRevealUnit"])} />
         <Select label="Text order" value={gradient.textRevealOrder} options={[["random", "Random"], ["linear", "Reading order"]]} onChange={v => gr("textRevealOrder", v as GradientSettings["textRevealOrder"])} />
-        <Range label="Content starts · seconds before dots end" value={gradient.textRevealLead} min={0} max={5} step={0.05} onChange={v => gr("textRevealLead", v)} />
+        <Range label="Overlap · dots and content, seconds" value={gradient.textRevealLead} min={0} max={1} step={0.05} onChange={v => gr("textRevealLead", v)} />
         <Range label="Text reveal · seconds" value={gradient.textRevealDuration} min={0.1} max={10} step={0.05} onChange={v => gr("textRevealDuration", v)} />
         <Range label="Text reveal steps" value={gradient.textRevealSteps} min={1} max={160} step={1} onChange={v => gr("textRevealSteps", v)} />
         <Range label="Text distribution" value={gradient.textRevealSkew} min={0.25} max={4} step={0.05} onChange={v => gr("textRevealSkew", v)} />
@@ -455,7 +511,7 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
         <Range label="Dot opacity" value={gradient.projectionDotOpacity} min={0} max={1} step={0.01} onChange={v => gr("projectionDotOpacity", v)} />
         <Select label="Text reveals by" value={gradient.textRevealUnit} options={[["char", "Letter"], ["word", "Word"], ["block", "Word blocks"]]} onChange={v => gr("textRevealUnit", v as GradientSettings["textRevealUnit"])} />
         <Select label="Text order" value={gradient.textRevealOrder} options={[["random", "Random"], ["linear", "Reading order"]]} onChange={v => gr("textRevealOrder", v as GradientSettings["textRevealOrder"])} />
-        <Range label="Content starts · seconds before dots end" value={gradient.textRevealLead} min={0} max={5} step={0.05} onChange={v => gr("textRevealLead", v)} />
+        <Range label="Overlap · dots and content, seconds" value={gradient.textRevealLead} min={0} max={1} step={0.05} onChange={v => gr("textRevealLead", v)} />
         <Range label="Text reveal · seconds" value={gradient.textRevealDuration} min={0.1} max={10} step={0.05} onChange={v => gr("textRevealDuration", v)} />
         <Range label="Text reveal steps" value={gradient.textRevealSteps} min={1} max={160} step={1} onChange={v => gr("textRevealSteps", v)} />
         <Range label="Text distribution" value={gradient.textRevealSkew} min={0.25} max={4} step={0.05} onChange={v => gr("textRevealSkew", v)} />
@@ -834,6 +890,56 @@ export function PropertiesPanel({ ascii, model, onAscii, onModel, status }: Prop
             <Color label="Dot color" value={gradient.aboutDotColor} onChange={v => gr("aboutDotColor", v)} />
             <Range label="Dot opacity" value={gradient.aboutDotOpacity} min={0} max={1} step={0.01} onChange={v => gr("aboutDotOpacity", v)} />
             <p className="property-help">More columns means finer detail and more work for a phone; the grid stops at 160. Row ratio sets the space between rows as a share of the space between columns.</p>
+          </Group>
+    ),
+    "gradient/Intro · videos": () => (
+          <Group title="Intro · videos">
+            <Range label="Black point · darker shows no glyph" value={gradient.introBlack} min={0} max={0.95} step={0.01} onChange={v => gr("introBlack", v)} />
+            <Range label="White point · brightest glyph from here" value={gradient.introWhite} min={0.05} max={1} step={0.01} onChange={v => gr("introWhite", v)} />
+            <Range label="Center falloff · dots thin toward the edges" value={gradient.introFalloff} min={0} max={1} step={0.01} onChange={v => gr("introFalloff", v)} />
+            <p className="property-help">The tiger, hawk and orca under the intro headline, drawn as glyphs on the dot grid. Center falloff thins the grid&apos;s dots from the middle of each slot outward (0 = an even grid); the glyphs are not thinned. Raise the black point to clear the haze around the animals; lower the white point to make more of each one reach the densest glyphs.</p>
+          </Group>
+    ),
+    "gradient/Intro video sizes": () => (
+      <Group title="Intro video sizes" open>
+        <Range label="Tiger · width %" value={gradient.introTigerWidth} min={20} max={100} step={1} onChange={v => gr("introTigerWidth", v)} />
+        <Range label="Tiger · height % (100 = its own proportions)" value={gradient.introTigerHeight} min={20} max={150} step={0.1} onChange={v => gr("introTigerHeight", v)} />
+        <Range label="Tiger · video size % (100 fills its box)" value={gradient.introTigerZoom} min={30} max={300} step={1} onChange={v => gr("introTigerZoom", v)} />
+        <Range label="Tiger · video position across %" value={gradient.introTigerX} min={-100} max={200} step={1} onChange={v => gr("introTigerX", v)} />
+        <Range label="Tiger · video position down %" value={gradient.introTigerY} min={-100} max={200} step={1} onChange={v => gr("introTigerY", v)} />
+        <Range label="Hawk · width %" value={gradient.introHawkWidth} min={20} max={100} step={1} onChange={v => gr("introHawkWidth", v)} />
+        <Range label="Hawk · height % (100 = its own proportions)" value={gradient.introHawkHeight} min={20} max={150} step={0.1} onChange={v => gr("introHawkHeight", v)} />
+        <Range label="Hawk · video size % (100 fills its box)" value={gradient.introHawkZoom} min={30} max={300} step={1} onChange={v => gr("introHawkZoom", v)} />
+        <Range label="Hawk · video position across %" value={gradient.introHawkX} min={-100} max={200} step={1} onChange={v => gr("introHawkX", v)} />
+        <Range label="Hawk · video position down %" value={gradient.introHawkY} min={-100} max={200} step={1} onChange={v => gr("introHawkY", v)} />
+        <Range label="Orca · width %" value={gradient.introOrcaWidth} min={20} max={100} step={1} onChange={v => gr("introOrcaWidth", v)} />
+        <Range label="Orca · height % (100 = its own proportions)" value={gradient.introOrcaHeight} min={20} max={150} step={0.1} onChange={v => gr("introOrcaHeight", v)} />
+        <Range label="Orca · video size % (100 fills its box)" value={gradient.introOrcaZoom} min={30} max={300} step={1} onChange={v => gr("introOrcaZoom", v)} />
+        <Range label="Orca · video position across %" value={gradient.introOrcaX} min={-100} max={200} step={1} onChange={v => gr("introOrcaX", v)} />
+        <Range label="Orca · video position down %" value={gradient.introOrcaY} min={-100} max={200} step={1} onChange={v => gr("introOrcaY", v)} />
+        <p className="property-help">Width and height size the box (the grid). Video size scales the clip inside it, so the box stays. Below 100 the height crops the clip at the top and bottom; above 100 it crops the sides. The clip is never stretched.</p>
+      </Group>
+    ),
+    "gradient/Contact hover sound": () => (
+      <Group title="Contact hover sound" open>
+        <Range label="Volume" value={gradient.contactHoverVolume} min={0} max={1} step={0.01} onChange={v => gr("contactHoverVolume", v)} />
+        <div className="property-action"><span>Hear it for two seconds</span><button type="button" onClick={() => { unlockAudio(); contactHoverVoice.start(getGradientSettings().contactHoverVolume, 0.05); window.setTimeout(() => contactHoverVoice.stop(0.15), 2000) }}>Play sound</button></div>
+      </Group>
+    ),
+    "gradient/Testimonial portrait": () => (
+          <Group title="Testimonial portrait" open>
+            <Range label="Black point · darker shows no glyph" value={gradient.portraitBlack} min={0} max={0.95} step={0.01} onChange={v => gr("portraitBlack", v)} />
+            <Range label="White point · brightest glyph from here" value={gradient.portraitWhite} min={0.05} max={1} step={0.01} onChange={v => gr("portraitWhite", v)} />
+            <Range label="Gain · × the picture's brightness" value={gradient.portraitGain} min={0.2} max={5} step={0.05} onChange={v => gr("portraitGain", v)} />
+            <Range label="Midtone lift · exponent (1 = none, lower = brighter)" value={gradient.portraitLift} min={0.2} max={1} step={0.01} onChange={v => gr("portraitLift", v)} />
+            <Range label="Bright reference · % of cells counted as full" value={gradient.portraitReference} min={0.1} max={30} step={0.1} onChange={v => gr("portraitReference", v)} />
+            <Range label="Crop · which part shows (0 top, 1 bottom)" value={gradient.portraitFocus} min={0} max={1} step={0.01} onChange={v => gr("portraitFocus", v)} />
+            <Range label="Center falloff · dots thin toward the edges" value={gradient.portraitFalloff} min={0} max={1} step={0.01} onChange={v => gr("portraitFalloff", v)} />
+            <PortraitImage value={gradient.portraitImage} onChange={v => gr("portraitImage", v)} />
+            <Color label="Dot color · the lit dots" value={gradient.portraitColor} onChange={v => gr("portraitColor", v)} />
+            <Range label="Dot opacity · the lit dots" value={gradient.portraitOpacity} min={0} max={1} step={0.01} onChange={v => gr("portraitOpacity", v)} />
+            <Range label="Image size · % (100 fills the box, the box stays)" value={gradient.portraitZoom} min={50} max={300} step={1} onChange={v => gr("portraitZoom", v)} />
+            <p className="property-help">The picture is a field of small dots, so it is first scaled until its brightest cells (the bright reference) reach full brightness, then multiplied by the gain and lifted in the midtones (the exponent), and only then cut by the black and white points. A lower reference % makes only the very brightest cells full; a higher one brightens the whole picture.</p>
           </Group>
     ),
     "gradient/Dot video · picture": () => (
